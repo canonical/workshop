@@ -133,6 +133,8 @@ bootcmd:
 # Prevent degraded boot in ubuntu@26.04 containers. Getty isn't useful without
 # a password anyway. See https://github.com/canonical/lxd/issues/16860.
 - systemctl mask console-getty.service
+# Disable crash reporting and support for hardware that we don't support.
+- systemctl mask apport.service multipathd.service multipathd.socket lvm2-monitor.service ModemManager.service
 apt:
   conf: |
     # Installed by workshop
