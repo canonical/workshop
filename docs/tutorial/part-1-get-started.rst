@@ -386,8 +386,10 @@ In the next step, you'll refresh an existing workshop.
 
 .. note::
 
-   Consider adding the :file:`.workshop.lock` file
-   to your :file:`.gitignore` or similar ignore files:
+   Unlike package manager lock files,
+   :file:`.workshop.lock` doesn't pin any versions;
+   it only links the project directory to its workshops on this machine.
+   Keep it out of your repository:
 
    .. code-block:: console
 
