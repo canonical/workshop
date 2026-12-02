@@ -60,7 +60,7 @@ started:
   architecture: ''
   config:
     agent.nic_config: 'true'
-    boot.autostart: 'true'
+    boot.autostart: 'false'
     boot.mode: uefi-nosecureboot
     limits.cpu: '2'
     limits.max_bus_ports: '16'
@@ -112,7 +112,7 @@ sdk-attached:
   architecture: ''
   config:
     agent.nic_config: 'true'
-    boot.autostart: 'true'
+    boot.autostart: 'false'
     boot.mode: uefi-nosecureboot
     limits.cpu: '2'
     limits.max_bus_ports: '16'
@@ -176,7 +176,7 @@ sdk-mounted:
   architecture: ''
   config:
     agent.nic_config: 'true'
-    boot.autostart: 'true'
+    boot.autostart: 'false'
     boot.mode: uefi-nosecureboot
     limits.cpu: '2'
     limits.max_bus_ports: '16'

@@ -32,6 +32,15 @@ get_projects() {
     run_lxc project list -f compact | awk '$1 ~ /^workshop(-snapshots|-layers)?\..*/ {print $1}'
 }
 
+disable_vm_autostart() {
+    local instances instance
+    instances=$(run_lxc list -c n -f csv --project "$1" type=virtual-machine)
+    while IFS= read -r instance; do
+        [ -n "$instance" ] || continue
+        run_lxc config set --project "$1" "$instance" boot.autostart=false
+    done <<< "$instances"
+}
+
 remove_instances() {
     instances=$(run_lxc list -c n -f compact --project "$1" | awk 'NR>1 {printf "%s ", $1}')
     echo "$instances" | xargs -n1 -r | while read -r instance; do

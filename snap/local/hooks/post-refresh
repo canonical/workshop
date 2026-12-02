@@ -18,6 +18,13 @@ if grep -qx workshop,zfs <<<"$pools"; then
     run_lxc storage set workshop volume.zfs.use_refquota=true
 fi
 
+# TODO: remove the one-off autostart config change for VMs.
+projects=$(get_projects)
+while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    disable_vm_autostart "$p"
+done <<< "$projects"
+
 configure_host refresh
 
 # TODO: remove the one-off cleanup of the obsolete experimental VM setting

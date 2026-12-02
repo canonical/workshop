@@ -143,10 +143,10 @@ use the same commands as a container:
      "<NAME>" removed
 
 
-A running virtual machine workshop also starts again on its own
-after the host reboots,
-and it is reachable over SSH by hostname,
-in both cases exactly as a container workshop is.
+Unlike container workshops,
+running virtual machines aren't restarted automatically when the host reboots.
+
+Both types are reachable over SSH by hostname while running.
 See :ref:`how_use_multiple_workshops_networking`
 for reaching a workshop by hostname.
 
