@@ -19,7 +19,7 @@ require (
 	github.com/mdlayher/vsock v1.4.0
 	github.com/pkg/sftp v1.13.13
 	github.com/pkg/term v1.1.0
-	github.com/spf13/afero v1.15.0
+	github.com/spf13/afero v1.16.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	go.uber.org/mock v0.6.0
