@@ -18,6 +18,7 @@ import (
 	"crypto/sha3"
 	"encoding/hex"
 	"fmt"
+	"os"
 	"os/user"
 	"testing"
 
@@ -181,6 +182,30 @@ func (f *LxdBeTests) TestWorkshopConfigSecretSocketUnits(c *check.C) {
 	c.Check(userData, check.Matches, `(?s).*StandardInput=socket.*`)
 	c.Check(userData, check.Matches, `(?s).*StandardOutput=socket.*`)
 	c.Check(userData, check.Matches, `(?s).*systemctl enable --now workshop-secret\.socket.*`)
+}
+
+func (f *LxdBeTests) TestDefaultPoolDriver(c *check.C) {
+	const env = "WORKSHOP_STORAGE_DRIVER"
+	if old, ok := os.LookupEnv(env); ok {
+		defer os.Setenv(env, old)
+	} else {
+		defer os.Unsetenv(env)
+	}
+
+	os.Unsetenv(env)
+	platformDriver := lxdbackend.DefaultPoolDriver()
+	c.Check(platformDriver, check.Matches, "zfs|btrfs")
+
+	for _, driver := range []string{"zfs", "btrfs"} {
+		os.Setenv(env, driver)
+		c.Check(lxdbackend.DefaultPoolDriver(), check.Equals, driver)
+	}
+
+	// Drivers Workshop can't manage are ignored.
+	for _, driver := range []string{"", "dir", "ZFS"} {
+		os.Setenv(env, driver)
+		c.Check(lxdbackend.DefaultPoolDriver(), check.Equals, platformDriver)
+	}
 }
 
 func (f *LxdBeTests) TestVMLimits(c *check.C) {

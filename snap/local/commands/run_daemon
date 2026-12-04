@@ -9,6 +9,9 @@ export WORKSHOP_DEBUG
 WORKSHOP_IMAGE_SERVER=$(snapctl get workshop.image.server.url)
 export WORKSHOP_IMAGE_SERVER
 
+WORKSHOP_STORAGE_DRIVER=$(snapctl get workshop.storage.driver)
+export WORKSHOP_STORAGE_DRIVER
+
 read -r sbpid _ < /proc/self/stat
 export LISTEN_PID="${sbpid}"
 
