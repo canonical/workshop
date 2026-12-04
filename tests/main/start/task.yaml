@@ -26,6 +26,11 @@ execute: |
   echo "Check the workshop is in Ready state"
   workshop_exec list | MATCH "^ws-start[[:space:]]+Ready[[:space:]]+-$"
 
+  echo "Check VM autostart remains disabled"
+  if [ "$RUNTIME" = lxd-vm ]; then
+    lxc config get --project workshop.ubuntu "ws-start-$(< .workshop.lock)" boot.autostart | MATCH '^false$'
+  fi
+
   echo "Check the workshop also becomes Ready when systemd boots degraded"
   workshop_exec exec -- sudo cp /project/workshop-test-degraded.service /etc/systemd/system/
   workshop_exec exec -- sudo systemctl enable workshop-test-degraded.service

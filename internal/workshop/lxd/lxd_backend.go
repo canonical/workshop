@@ -751,9 +751,11 @@ func (s *Backend) startWorkshop(conn lxd.InstanceServer, ctx context.Context, na
 		return err
 	}
 
-	// Workshop started, enable autostart.
-	if err := s.setAutoStart(conn, ctx, name, true); err != nil {
-		return err
+	// Workshop started, enable autostart for containers.
+	if inst.Type == string(api.InstanceTypeContainer) {
+		if err := s.setAutoStart(conn, ctx, name, true); err != nil {
+			return err
+		}
 	}
 
 	if err := s.addWorkshopCNAMEs(conn, ctx, name); err != nil {
@@ -886,9 +888,11 @@ func (s *Backend) stopWorkshop(conn lxd.InstanceServer, ctx context.Context, nam
 		timeout = 30
 	}
 
-	// Workshop stopped, disable autostart.
-	if err := s.setAutoStart(conn, ctx, name, false); err != nil {
-		return err
+	// Workshop stopped, disable autostart for containers.
+	if inst.Type == string(api.InstanceTypeContainer) {
+		if err := s.setAutoStart(conn, ctx, name, false); err != nil {
+			return err
+		}
 	}
 
 	err = s.updateInstanceState(conn, ctx, name, "stop", timeout)
