@@ -17,6 +17,7 @@
 package lxdbackend_integration_test
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	_ "embed"
@@ -36,6 +37,7 @@ import (
 	"gopkg.in/check.v1"
 	"gopkg.in/yaml.v3"
 
+	"github.com/canonical/workshop/internal/arch"
 	"github.com/canonical/workshop/internal/dirs"
 	"github.com/canonical/workshop/internal/osutil"
 	"github.com/canonical/workshop/internal/revert"
@@ -126,7 +128,20 @@ func (s *snapshotSuite) TestLxdBackendSnapshotFormatContainer(c *check.C) {
 }
 
 func (s *snapshotSuite) TestLxdBackendSnapshotFormatVM(c *check.C) {
-	s.testSnapshotFormat(c, workshop.RuntimeLXDVM, snapshotFormatVM)
+	formatYAML := snapshotFormatVM
+	if arch.DpkgArchitecture() != "amd64" {
+		// The recorded format is from amd64, the only architecture whose
+		// QEMU machine type takes these options.
+		machine := []byte(`
+
+      [machine]
+      hpet = "off"
+      sata = "off"
+`)
+		formatYAML = bytes.ReplaceAll(formatYAML, machine, []byte("\n"))
+	}
+
+	s.testSnapshotFormat(c, workshop.RuntimeLXDVM, formatYAML)
 }
 
 // Attempt to specify the filesystem layout of a snapshot. Changes to this may

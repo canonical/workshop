@@ -39,6 +39,7 @@ import (
 	"golang.org/x/sys/unix"
 	"gopkg.in/yaml.v3"
 
+	"github.com/canonical/workshop/internal/arch"
 	"github.com/canonical/workshop/internal/dirs"
 	"github.com/canonical/workshop/internal/fsutil"
 	"github.com/canonical/workshop/internal/idmap"
@@ -1636,11 +1637,17 @@ func (s *Backend) workshopConfig(
 [device "qemu_spice-usb2"]
 [device "qemu_spice-usb3"]
 [device "qemu_tablet"]
+`[1:]
 
+		// hpet and sata exist only on the x86 q35 machine type,
+		// QEMU rejects them for others.
+		if arch.DpkgArchitecture() == "amd64" {
+			cfg["raw.qemu.conf"] += `
 [machine]
 hpet = "off"
 sata = "off"
-`[1:]
+`
+		}
 	}
 
 	maps.Copy(cfg, resources)
