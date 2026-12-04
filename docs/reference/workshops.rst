@@ -178,6 +178,23 @@ while on Windows Subsystem for Linux it automatically uses Btrfs.
 This approach consolidates container images, :program:`apt` caches, SDKs
 and other workshop content under a single system.
 
+To use the other driver,
+for example Btrfs on a Linux host whose kernel has no ZFS module,
+set the :samp:`workshop.storage.driver` snap setting
+to :samp:`zfs` or :samp:`btrfs`
+and restart the |ws_markup| daemon:
+
+.. code-block:: console
+
+   $ sudo snap set workshop workshop.storage.driver=btrfs
+   $ sudo snap restart workshop.workshopd
+
+
+|ws_markup| ignores any other value.
+Choose the driver before |ws_markup| creates the storage pool:
+if the pool already exists with a different driver,
+the daemon reports an error instead of switching.
+
 If you need more space or different performance,
 you can resize or tune the storage pool (it's named :samp:`workshop`),
 using the :command:`lxc storage` command
