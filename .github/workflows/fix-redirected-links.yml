@@ -84,7 +84,7 @@ jobs:
             args+=(--no-verify)
           fi
           set +e
-          python "$DOCS_DIR/update_redirected_links.py" "${args[@]}" 2>&1 | tee workflow-log.txt
+          python "$DOCS_DIR/update_redirected_links.py" "${args[@]}" 2>&1 | tee "$TEMP_DIR/workflow-log.txt"
           exit_code=${PIPESTATUS[0]}
           set -e
           if [ "$exit_code" -eq 2 ]; then
@@ -109,7 +109,7 @@ jobs:
         id: git_changes
         if: steps.redirect_fixer.outputs.no_redirects != 'true'
         run: |
-          if git status --porcelain | grep -q .; then
+          if git status --porcelain -- "$DOCS_DIR" | grep -q .; then
             echo "has_changes=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
@@ -196,7 +196,7 @@ jobs:
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
 
-          git add .
+          git add -- "$DOCS_DIR"
           git commit -m "docs: Fix redirected links from linkcheck"
           git push --set-upstream origin "${BRANCH}"
 
@@ -218,5 +218,5 @@ jobs:
           if-no-files-found: warn
           path: |
             ${{ env.DOCS_DIR }}/_build/lychee-output.json
-            workflow-log.txt
+            ${{ env.TEMP_DIR }}/workflow-log.txt
             ${{ env.TEMP_DIR }}/redirect_fixes_summary.md
