@@ -184,7 +184,7 @@ func (f *LxdBeTests) TestWorkshopConfigSecretSocketUnits(c *check.C) {
 	c.Check(userData, check.Matches, `(?s).*systemctl enable --now workshop-secret\.socket.*`)
 }
 
-func (f *LxdBeTests) TestDefaultPoolDriver(c *check.C) {
+func (f *LxdBeTests) TestPoolDriverFromEnv(c *check.C) {
 	const env = "WORKSHOP_STORAGE_DRIVER"
 	if old, ok := os.LookupEnv(env); ok {
 		defer os.Setenv(env, old)
@@ -193,18 +193,17 @@ func (f *LxdBeTests) TestDefaultPoolDriver(c *check.C) {
 	}
 
 	os.Unsetenv(env)
-	platformDriver := lxdbackend.DefaultPoolDriver()
-	c.Check(platformDriver, check.Matches, "zfs|btrfs")
+	c.Check(lxdbackend.PoolDriverFromEnv(), check.Equals, "")
 
 	for _, driver := range []string{"zfs", "btrfs"} {
 		os.Setenv(env, driver)
-		c.Check(lxdbackend.DefaultPoolDriver(), check.Equals, driver)
+		c.Check(lxdbackend.PoolDriverFromEnv(), check.Equals, driver)
 	}
 
 	// Drivers Workshop can't manage are ignored.
 	for _, driver := range []string{"", "dir", "ZFS"} {
 		os.Setenv(env, driver)
-		c.Check(lxdbackend.DefaultPoolDriver(), check.Equals, platformDriver)
+		c.Check(lxdbackend.PoolDriverFromEnv(), check.Equals, "")
 	}
 }
 

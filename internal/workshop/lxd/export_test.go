@@ -19,7 +19,7 @@ type CNAME = cname
 var (
 	DefaultConfig      = (*Backend).workshopConfig
 	DefaultDevices     = defaultDevices
-	DefaultPoolDriver  = defaultStoragePoolDriver
+	PoolDriverFromEnv  = storagePoolDriverFromEnv
 	ReadProjects       = readProjects
 	SaveProjects       = saveProjects
 	HandleImageUpdate  = handleImageUpdate

@@ -87,28 +87,20 @@ const (
 )
 
 var (
-	storagePoolDriver = defaultStoragePoolDriver()
+	storagePoolDriver = "zfs"
 
 	workshopFormatsChecked = false
 )
 
-// defaultStoragePoolDriver returns ZFS, or Btrfs on WSL. Setting
-// WORKSHOP_STORAGE_DRIVER to either of them overrides that, for hosts
-// without the default one.
-func defaultStoragePoolDriver() string {
-	switch driver := os.Getenv("WORKSHOP_STORAGE_DRIVER"); driver {
-	case "zfs", "btrfs":
-		return driver
-	}
-
-	if osutil.IsWSL() {
-		return "btrfs"
-	}
-
-	return "zfs"
-}
-
 func init() {
+	if osutil.IsWSL() {
+		storagePoolDriver = "btrfs"
+	}
+
+	if driver := storagePoolDriverFromEnv(); driver != "" {
+		storagePoolDriver = driver
+	}
+
 	// Order matters: capabilities (version and storage) must be validated
 	// before ensureBackendReady attempts to create the storage pool and
 	// network. Registering it as a check also lets the daemon recover after
@@ -117,6 +109,17 @@ func init() {
 	syscheck.RegisterCheck(ensureBackendReady)
 	syscheck.RegisterCheck(checkWorkshopFormats)
 	syscheck.RegisterCheck(checkStorageSpace)
+}
+
+// storagePoolDriverFromEnv returns the supported driver requested through
+// WORKSHOP_STORAGE_DRIVER, for hosts without the default one.
+func storagePoolDriverFromEnv() string {
+	switch driver := os.Getenv("WORKSHOP_STORAGE_DRIVER"); driver {
+	case "zfs", "btrfs":
+		return driver
+	}
+
+	return ""
 }
 
 type Backend struct {
