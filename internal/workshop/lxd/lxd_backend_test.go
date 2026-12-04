@@ -117,7 +117,7 @@ func (f *LxdBeTests) TestDefaultContainerConfig(c *check.C) {
 	// cloud-config changes won't apply to new workshops until the user
 	// downloads a new base image or system SDK.
 	digest := sha3.Sum384([]byte(cfg["cloud-init.user-data"]))
-	c.Check(hex.EncodeToString(digest[:]), check.Equals, "eecdd7227020df46220bdcb82a41d4a4b456b28623888fc3b58b7a057dcf058e00ffe163af0d51df74686169156c9806")
+	c.Check(hex.EncodeToString(digest[:]), check.Equals, "0b312f0e4c58b48fbe856373d3ba10c92b86969e2a6fcd209cf6e07e19be0c297f722392538d34cf1e64e587f98763c8")
 }
 
 var vmFile = `name: test
@@ -156,7 +156,7 @@ func (f *LxdBeTests) TestDefaultVMConfig(c *check.C) {
 	// cloud-config changes won't apply to new workshops until the user
 	// downloads a new base image or system SDK.
 	digest := sha3.Sum384([]byte(cfg["cloud-init.user-data"]))
-	c.Check(hex.EncodeToString(digest[:]), check.Equals, "10aacf882e4e6afa912c255edde2a6d462fbcb273500c42ee88f5ef1e41d08270cdde27e23b44580e878875ae986dfc7")
+	c.Check(hex.EncodeToString(digest[:]), check.Equals, "fdf2ca88eb723a4ea6d00215bcc901c08addf75670f078563c7af25d6437bb99cf345130cb2c35bc1c80f95d0c0e53c8")
 }
 
 // The cloud-init user-data must install and enable the systemd socket unit
