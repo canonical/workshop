@@ -1178,7 +1178,8 @@ func (m *InterfaceManager) remount(ctx context.Context, task *state.Task, plug *
 	})
 
 	if _, err := os.Stat(oldSource); osutil.IsDirNotExist(err) {
-		if _, err := os.Stat(source); osutil.IsDirNotExist(err) {
+		info, err := os.Lstat(source)
+		if osutil.IsDirNotExist(err) {
 			username, ok := ctx.Value(workshop.ContextUser).(string)
 			if !ok {
 				return fmt.Errorf("internal error: context key %s not found", workshop.ContextUser)
@@ -1197,6 +1198,8 @@ func (m *InterfaceManager) remount(ctx context.Context, task *state.Task, plug *
 			task.State().Warnf("cannot find source %q for %q; created directory %q", oldSource, plug.ShortRef(), source)
 		} else if err != nil {
 			return err
+		} else if !info.IsDir() {
+			return fmt.Errorf("source %q is not a directory", source)
 		} else {
 			task.State().Warnf("cannot find source %q for %q; using existing directory %q", oldSource, plug.ShortRef(), source)
 		}
@@ -1221,6 +1224,13 @@ func (m *InterfaceManager) remount(ctx context.Context, task *state.Task, plug *
 					// (other fs or non-empty dir), otherwise, return the error
 					if errno != syscall.ENOTEMPTY && errno != syscall.EXDEV && errno != syscall.EBUSY {
 						return err
+					}
+					info, err := os.Lstat(source)
+					if err != nil {
+						return err
+					}
+					if !info.IsDir() {
+						return fmt.Errorf("source %q is not a directory", source)
 					}
 				}
 			} else {

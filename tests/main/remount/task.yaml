@@ -51,6 +51,12 @@ execute: |
   mkdir "$otherfs_path"
   workshop_exec remount ws-remount/test-sdk-mount:two "$otherfs_path" | MATCH '.*(sources "/home/ubuntu/two" and "/home/ubuntu/other-fs/new" are not on the same mounted filesystem; workshop must be stopped to remount safely)'
   workshop_exec stop
+  touch /home/ubuntu/other-fs/file
+  workshop_exec remount ws-remount/test-sdk-mount:two /home/ubuntu/other-fs/file 2>&1 | MATCH 'source "/home/ubuntu/other-fs/file" is not a directory'
+  workshop_exec info | yq '.sdks["test-sdk-mount"].mounts["two"]' | MATCH "^host-source:.*~/two"
+  rm /home/ubuntu/other-fs/file
+  workshop_exec remount ws-remount/test-sdk-mount:two /home/ubuntu/other-fs/file 2>&1 | MATCH 'no such file or directory'
+  workshop_exec info | yq '.sdks["test-sdk-mount"].mounts["two"]' | MATCH "^host-source:.*~/two"
   workshop_exec remount ws-remount/test-sdk-mount:two "$otherfs_path"
   workshop_exec info | yq '.sdks["test-sdk-mount"].mounts["two"]' | MATCH "^host-source:.*~/other-fs/new"
   workshop_exec remount ws-remount/test-sdk-mount:two "$new_source"
