@@ -23,6 +23,7 @@ import (
 
 	"gopkg.in/check.v1"
 
+	"github.com/canonical/workshop/internal/arch"
 	"github.com/canonical/workshop/internal/sdk"
 	"github.com/canonical/workshop/internal/testutil"
 	"github.com/canonical/workshop/internal/workshop"
@@ -181,6 +182,31 @@ func (f *LxdBeTests) TestWorkshopConfigSecretSocketUnits(c *check.C) {
 	c.Check(userData, check.Matches, `(?s).*StandardInput=socket.*`)
 	c.Check(userData, check.Matches, `(?s).*StandardOutput=socket.*`)
 	c.Check(userData, check.Matches, `(?s).*systemctl enable --now workshop-secret\.socket.*`)
+}
+
+// The [machine] options exist only on the x86 q35 machine type, QEMU fails to
+// start a VM with them on other architectures.
+func (f *LxdBeTests) TestVMMachineOptionsOnlyOnAmd64(c *check.C) {
+	hostArch := arch.ArchitectureType(arch.DpkgArchitecture())
+	defer arch.SetArchitecture(hostArch)
+
+	b := &lxdbackend.Backend{}
+	file := &workshop.File{
+		Name:    "test",
+		Base:    "ubuntu@22.04",
+		Runtime: workshop.RuntimeLXDVM,
+	}
+
+	arch.SetArchitecture("amd64")
+	cfg, err := lxdbackend.DefaultConfig(b, f.project.ProjectId, "1000", "1000", file, b.FormatRevision(), "fakeimage12345")
+	c.Assert(err, check.IsNil)
+	c.Check(cfg["raw.qemu.conf"], check.Matches, `(?s).*\[device "qemu_tablet"\]\n\n\[machine\]\nhpet = "off"\nsata = "off"\n`)
+
+	arch.SetArchitecture("arm64")
+	cfg, err = lxdbackend.DefaultConfig(b, f.project.ProjectId, "1000", "1000", file, b.FormatRevision(), "fakeimage12345")
+	c.Assert(err, check.IsNil)
+	c.Check(cfg["raw.qemu.conf"], check.Matches, `(?s).*\[device "qemu_tablet"\]\n`)
+	c.Check(cfg["raw.qemu.conf"], check.Not(check.Matches), `(?s).*\[machine\].*`)
 }
 
 func (f *LxdBeTests) TestVMLimits(c *check.C) {
