@@ -1402,6 +1402,35 @@ func (s *interfaceHandlersSuite) TestRemountSuccessIfNewSourceDoesNotExist(c *ch
 	c.Assert(conns, check.HasLen, 1)
 }
 
+func (s *interfaceHandlersSuite) TestRemountRecoverMissingSourceFromFile(c *check.C) {
+	// Setup
+	newSource := filepath.Join(c.MkDir(), "file")
+	c.Assert(os.WriteFile(newSource, nil, 0644), check.IsNil)
+	s.launchRemountWorkshop(c, "")
+	change := s.newRemountChange(newSource)
+
+	// Execute
+	s.settle(c)
+
+	// Validate
+	s.state.Lock()
+	defer s.state.Unlock()
+	c.Assert(change.Status(), check.Equals, state.ErrorStatus)
+	c.Check(change.Err(), check.ErrorMatches, `(?s).*source ".*/file" is not a directory.*`)
+	c.Check(s.state.AllWarnings(), check.HasLen, 0)
+
+	repo := s.mgr.Repository()
+	ref, err := repo.Connected(s.prj.ProjectId, "ws", "consumer", "plug")
+	c.Assert(err, check.IsNil)
+	c.Assert(ref, check.HasLen, 1)
+
+	connection, err := repo.Connection(ref[0])
+	c.Assert(err, check.IsNil)
+	var src string
+	c.Check(connection.Slot.Attr("host-source", &src), check.ErrorMatches, `attribute "host-source" not found .*`)
+	c.Check(s.secBackend.SetupCalls, check.HasLen, 0)
+}
+
 func (s *interfaceHandlersSuite) TestRemountRenameNewSourceNotEmptyFails(c *check.C) {
 	// Setup
 	oldSource := c.MkDir()
