@@ -7,6 +7,10 @@ For review-specific guidance, see:
 - **Code Review**: `.github/agents/code-review.agent.md`
 - **Documentation Review**: `.github/skills/documentation-review/SKILL.md`
 
+For planning how agreed work will be delivered, see:
+
+- **Delivery Planning**: `.github/skills/delivery-planning/SKILL.md`
+
 ## Project Overview
 
 Workshop is a tool for defining and handling ephemeral development environments. It uses a client-server architecture where `workshopd` daemon exposes a RESTful API to clients. The project is written in Go, packaged as a Snap, and uses LXD as the container backend. Unit tests use gocheck; end-to-end tests use Spread.
