@@ -241,6 +241,9 @@ func (s *snapshotSuite) workshopFormat(c *check.C, file *workshop.File, snapshot
 	// affects the base image fingerprint so we don't need to worry about
 	// it too much.
 	inst.Architecture = ""
+	// The QEMU config is purely an optimization, so it doesn't affect
+	// snapshots. Easier to delete than adjust it for different architectures.
+	delete(inst.Config, "raw.qemu.conf")
 
 	// Remove config options which aren't constant.
 	for k := range inst.Config {
