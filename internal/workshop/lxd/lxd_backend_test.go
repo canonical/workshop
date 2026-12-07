@@ -156,7 +156,7 @@ func (f *LxdBeTests) TestDefaultVMConfig(c *check.C) {
 	// cloud-config changes won't apply to new workshops until the user
 	// downloads a new base image or system SDK.
 	digest := sha3.Sum384([]byte(cfg["cloud-init.user-data"]))
-	c.Check(hex.EncodeToString(digest[:]), check.Equals, "b0b05c9c8fe7af685a7f9aa6dbc0bd35327ac52c9dc0a2876acfc73de1c959820b03eb8f6ef50d8e6d9ecd3ddb318d0d")
+	c.Check(hex.EncodeToString(digest[:]), check.Equals, "f718a3fb779573b81359c032777b24f7484a203b4ca7a2ebb92707008482f9de6c0aae824f1ce696ff251e9992b2e245")
 }
 
 // The cloud-init user-data must install and enable the systemd socket unit

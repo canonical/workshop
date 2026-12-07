@@ -37,6 +37,9 @@ type cloudConfigVars struct {
 	// needs the machine ID set through the kernel command line.
 	HasGRUB bool
 
+	// HasLXDAgent reports whether the runtime relies on lxd-agent.service.
+	HasLXDAgent bool
+
 	// StartTimeout is the wait-ready timeout in nanoseconds.
 	StartTimeout int64
 
@@ -69,6 +72,7 @@ func makeCloudConfigVars(file *workshop.File) cloudConfigVars {
 	return cloudConfigVars{
 		FsFreezePath: fsFreezePath,
 		HasGRUB:      file.Runtime == workshop.RuntimeLXDVM,
+		HasLXDAgent:  file.Runtime == workshop.RuntimeLXDVM,
 		StartTimeout: startTimeout.Nanoseconds(),
 		WorkshopCtlPath: filepath.Join(
 			dirs.WorkshopGuestBinDir,
@@ -173,6 +177,13 @@ write_files:
       ExecStartPre=
       ExecStartPre=/usr/bin/chmod 0600 /etc/ssh/ssh_host_ed25519_key
       ExecStartPre=/usr/sbin/sshd -t
+{{- if .HasLXDAgent}}
+  # TODO: remove when https://github.com/canonical/lxd/issues/19705 is fixed.
+  - path: /etc/needrestart/conf.d/70-workshop.conf
+    content: |
+      # Installed by workshop to ensure workshop shell survives apt upgrades.
+      $nrconf{override_rc}{qr(^lxd-agent\.service$)} = 0;
+{{- end}}
   - path: /etc/systemd/system/workshop-waitready.service
     content: |
       [Unit]
