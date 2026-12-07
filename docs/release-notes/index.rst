@@ -24,6 +24,7 @@ Releases
 .. toctree::
    :hidden:
 
+   Workshop 0.9.11 <v0.9.11>
    Workshop 0.9.10 <v0.9.10>
    Workshop 0.9.9 <v0.9.9>
    Workshop 0.9.8 <v0.9.8>
@@ -52,6 +53,8 @@ so its version can trail |ws_markup|:
 
    * - |ws_markup|
      - |sdk_markup|
+   * - 0.9.11
+     - 0.9.5
    * - 0.9.10
      - 0.9.4
    * - 0.9.9
@@ -79,7 +82,7 @@ so its version can trail |ws_markup|:
 Latest version
 ~~~~~~~~~~~~~~
 
-- :doc:`Workshop 0.9.10 <v0.9.10>`
+- :doc:`Workshop 0.9.11 <v0.9.11>`
 
 
 Previous versions
@@ -89,6 +92,7 @@ Previous versions
 
    These versions are no longer supported.
 
+- :doc:`Workshop 0.9.10 <v0.9.10>`
 - :doc:`Workshop 0.9.9 <v0.9.9>`
 - :doc:`Workshop 0.9.8 <v0.9.8>`
 - :doc:`Workshop 0.9.7 <v0.9.7>`

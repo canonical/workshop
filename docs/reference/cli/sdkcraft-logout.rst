@@ -7,7 +7,7 @@
 sdkcraft logout
 ---------------
 
-Clear SDK Store credentials
+Clear SDK Store credentials
 
 .. rubric:: Usage
 
@@ -17,17 +17,12 @@ Clear SDK Store credentials
 
 .. rubric:: Description
 
+Clear the locally stored SDK Store credentials.
 
-Clear the locally stored SDK Store credentials.
-
-If no credentials are found, a message is displayed and no action is taken.
-
-See also :ref:`ref_sdkcraft_whoami` to verify that you are logged in,
-and :ref:`ref_sdkcraft_login` for sign-in instructions.
-
+See also `sdkcraft whoami` to verify that you are logged in,
+and `sdkcraft login` for sign-in instructions.
 
 .. rubric:: Examples
-
 
 Log out:
 

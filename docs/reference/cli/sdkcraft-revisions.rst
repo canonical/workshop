@@ -17,15 +17,19 @@ List SDK revisions available on the store
 
 .. rubric:: Description
 
-
 List all available channels and revisions for <sdk> from the store.
 
 Use this command to find the revision number to pass to
 `sdkcraft release <sdk> <revision> <channels>`.
 
+.. rubric:: Arguments
+
+SDK
+
+   Name of the SDK to list revisions for
+
 
 .. rubric:: Examples
-
 
 List revisions for an SDK:
 
