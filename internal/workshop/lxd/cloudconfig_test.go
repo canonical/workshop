@@ -92,7 +92,7 @@ func (s *cloudConfigSuite) TestCloudConfigTemplateRendersVars(c *check.C) {
 	c.Check(out, check.Matches,
 		`(?s).*StandardOutput=socket.*`)
 	c.Check(out, check.Matches,
-		`(?s).*systemctl enable --now workshop-secret\.socket.*`)
+		`(?s).*systemctl enable --no-reload workshop-secret\.socket.*`)
 }
 
 // TestMakeCloudConfigVarsContainer checks that container variables exclude the

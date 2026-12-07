@@ -239,8 +239,9 @@ runcmd:
 {{- if ne .FsFreezePath ""}}
   - ln -sf ../../bin/workshopctl {{shquote .FsFreezePath}}
 {{- end}}
-  - systemctl enable --now workshop-waitready.service
-  - systemctl enable --now workshop-secret.socket
+  - systemctl enable --no-reload workshop-secret.socket workshop-waitready.service
+  - systemctl daemon-reload
+  - systemctl start workshop-secret.socket workshop-waitready.service
   # Linger starts the user manager for the specified user on boot, which then creates /run/user/$UID,
   # sets $XDG_RUNTIME_DIR and more. Interfaces such as desktop rely on both of these to be present.
   # This does not introduce any additional modification beyond what a login session would normally create.
