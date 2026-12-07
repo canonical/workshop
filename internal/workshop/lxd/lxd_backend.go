@@ -39,6 +39,7 @@ import (
 	"golang.org/x/sys/unix"
 	"gopkg.in/yaml.v3"
 
+	"github.com/canonical/workshop/internal/arch"
 	"github.com/canonical/workshop/internal/dirs"
 	"github.com/canonical/workshop/internal/fsutil"
 	"github.com/canonical/workshop/internal/idmap"
@@ -1628,19 +1629,7 @@ func (s *Backend) workshopConfig(
 		// Skip 3s pause in firmware boot menu.
 		cfg["raw.qemu"] = "-boot menu=on,splash-time=0"
 
-		// Remove devices to speed up firmware and udev.
-		cfg["raw.qemu.conf"] = `
-[device "qemu_gpu"]
-[device "qemu_usb"]
-[device "qemu_spice-usb1"]
-[device "qemu_spice-usb2"]
-[device "qemu_spice-usb3"]
-[device "qemu_tablet"]
-
-[machine]
-hpet = "off"
-sata = "off"
-`[1:]
+		cfg["raw.qemu.conf"] = qemuConfig(arch.DpkgKernelArchitecture())
 	}
 
 	maps.Copy(cfg, resources)
@@ -1812,4 +1801,27 @@ func workshopResources(file *workshop.File) (map[string]string, error) {
 		"limits.max_bus_ports": fmt.Sprint(maxBusPorts),
 		"limits.memory":        memory,
 	}, nil
+}
+
+// qemuConfig removes devices to speed up firmware and udev.
+func qemuConfig(arch string) string {
+	config := `
+[device "qemu_gpu"]
+[device "qemu_usb"]
+[device "qemu_spice-usb1"]
+[device "qemu_spice-usb2"]
+[device "qemu_spice-usb3"]
+[device "qemu_tablet"]
+`[1:]
+
+	// HPET is specific to x86 and QEMU doesn't provide a SATA controller for
+	// ARM64 VMs.
+	if arch == "amd64" || arch == "i386" {
+		config += `
+[machine]
+hpet = "off"
+sata = "off"
+`
+	}
+	return config
 }
