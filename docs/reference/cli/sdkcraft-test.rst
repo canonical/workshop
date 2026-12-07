@@ -13,12 +13,9 @@ Run SDK tests
 
 .. code-block:: console
 
-   $ sdkcraft test [--destructive-mode] [--shell | --shell-after] [--debug] [--platform name]
-                     [--list]
-                     [test_expressions ...]
+   $ sdkcraft test [--destructive-mode] [--shell | --shell-after] [--debug] [--platform name] [--list] [test_expressions ...]
 
 .. rubric:: Description
-
 
 Tests are defined and run using spread (https://github.com/canonical/spread).
 
@@ -28,47 +25,43 @@ Compared to running spread manually, `sdkcraft test` also:
 - Installs Workshop in the test environment.
 - Skips spread variants for bases that weren't packed.
 
+.. rubric:: Arguments
+
+test_expressions (*)
+
+   Optional spread test expressions. If not provided, all tests are run.
+
+   Default: :samp:`()`
+
 
 .. rubric:: Flags
-
 
 --destructive-mode
 
    Build in the current host
-   Default: :samp:`False`
-
 
 --shell
 
    Shell into the environment in lieu of the step to run.
-   Default: :samp:`False`
-
 
 --shell-after
 
    Shell into the environment after the step has run.
-   Default: :samp:`False`
-
 
 --debug
 
    Shell into the environment if the build fails.
-   Default: :samp:`False`
 
-
---platform
+--platform name
 
    Set platform to build for
-
 
 --list
 
    Just show list of jobs that would run.
-   Default: :samp:`False`
 
 
 .. rubric:: Examples
-
 
 Test the project:
 
@@ -76,13 +69,11 @@ Test the project:
 
    $ sdkcraft test
 
-
 List the jobs that would run:
 
 .. code-block:: console
 
    $ sdkcraft test --list
-
 
 Run a specific test suite:
 

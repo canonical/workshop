@@ -17,27 +17,28 @@ Remove a part's assets
 
 .. rubric:: Description
 
-
 Clean up artifacts belonging to parts. If no parts are specified,
 remove the packing environment.
+
+.. rubric:: Arguments
+
+part-name (*)
+
+   Optional list of parts to process
 
 
 .. rubric:: Flags
 
-
 --destructive-mode
 
    Build in the current host
-   Default: :samp:`False`
 
-
---platform
+--platform name
 
    Platform to clean
 
 
 .. rubric:: Examples
-
 
 Clean build artifacts:
 
@@ -45,13 +46,11 @@ Clean build artifacts:
 
    $ sdkcraft clean
 
-
 Clean specific parts:
 
 .. code-block:: console
 
    $ sdkcraft clean my-part
-
 
 Clean in destructive mode:
 

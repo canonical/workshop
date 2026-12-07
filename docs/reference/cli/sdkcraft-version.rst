@@ -17,6 +17,4 @@ Show the application version and exit
 
 .. rubric:: Description
 
-
 Show the application version and exit
-

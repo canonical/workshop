@@ -17,27 +17,32 @@ Initialize an SDKcraft project
 
 .. rubric:: Description
 
-
 Initialize an SDKcraft project by creating an 'sdkcraft.yaml' file
 together with hooks and tests.
 
+.. rubric:: Arguments
+
+project_dir (?)
+
+   Path to initialise project in; defaults to current working directory.
+
 
 .. rubric:: Flags
-
 
 --name
 
    The name of project; defaults to the name of <project_dir>
 
-
 --profile
 
    Use the specified project profile (default is simple, choices are 'simple')
+
+   Choices: :samp:`simple`
+
    Default: :samp:`simple`
 
 
 .. rubric:: Examples
-
 
 Initialize a new project:
 

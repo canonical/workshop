@@ -17,12 +17,9 @@ Display login information
 
 .. rubric:: Description
 
-
 Display information about the currently authenticated user.
 
-
 .. rubric:: Examples
-
 
 Show current login:
 
