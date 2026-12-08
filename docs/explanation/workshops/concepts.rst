@@ -161,7 +161,7 @@ Launch
 
 First, :command:`workshop launch` is the one-time builder.
 It applies the workshop definition layer by layer,
-taking a ZFS snapshot after each SDK
+taking a snapshot after each SDK
 so that later operations can reuse the work;
 see :ref:`exp_workshop_definition_sdks` for the layering details.
 
@@ -271,15 +271,15 @@ see :ref:`exp_sdk_concepts` for details.
 
 This layering is not just conceptual;
 at launch time,
-|ws_markup| uses ZFS snapshots to separate the SDKs:
+|ws_markup| uses copy-on-write snapshots to separate the SDKs:
 
 #. The :samp:`base` OS is installed.
 
 #. The :samp:`system` SDK is installed,
    and its :samp:`setup-base` hook is run.
 
-#. A ZFS snapshot is taken,
-   and cloned to create a new ZFS file system.
+#. A snapshot is taken,
+   and cloned to create a new file system.
 
 #. For each subsequent SDK
    in the order of their appearance on the :samp:`sdks` list,
@@ -301,8 +301,8 @@ If refreshing fails,
 the workshop reverts to its previous state.
 The cloned file systems are used to restore the deleted snapshots.
 
-For details on how |ws_markup| leverages ZFS,
-see :ref:`exp_arch_zfs_storage`.
+For details on the underlying storage,
+see :ref:`exp_arch_storage`.
 
 
 .. _exp_workshop_definition_connections:

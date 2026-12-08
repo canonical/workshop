@@ -209,6 +209,7 @@ subcommands
 subdirectory
 subgraph
 subshell
+subvolume
 sudo
 symlinked
 symlinks

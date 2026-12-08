@@ -4,7 +4,7 @@
 .. meta::
    :description: Explanation article on the runtime behavior of Workshop,
                  detailing the workshop launch process, data architecture,
-                 ZFS storage, and state database management.
+                 storage, and state database management.
 
 Runtime behavior
 ================
@@ -30,7 +30,7 @@ The workshop launch process coordinates the
 :ref:`LXD backend <exp_arch_lxd_backend>`,
 :ref:`state management <exp_arch_state_database>`,
 :ref:`interface policy <exp_arch_interface_system>`,
-and :ref:`ZFS storage <exp_arch_zfs_storage>` subsystems,
+and :ref:`storage <exp_arch_storage>` subsystems,
 all detailed in the previous section.
 
 The launch sequence begins with workshop YAML validation and normalization.
@@ -40,7 +40,7 @@ the core integration layer with host system resources.
 
 Regular SDKs are installed sequentially.
 SDK-specific :ref:`setup hooks <exp_sdk_hooks>` are executed during this phase.
-Workshop creates a lightweight ZFS clone after each SDK installation to enable efficient updates and rollbacks.
+Workshop creates a lightweight snapshot after each SDK installation to enable efficient updates and rollbacks.
 Interface validation performs compatibility checking and policy enforcement.
 Connection establishment handles device attachment and resource binding.
 The container is then started and health checks are performed to complete the launch.
@@ -93,7 +93,7 @@ with runtime-specific configuration applied during workshop launch.
 
 Key directories inside the container include:
 
-- The root file system as a ZFS dataset.
+- The root file system as a ZFS dataset or btrfs subvolume.
 
 - The :file:`/project/` mount
   to provide transparent access to project files on the host.
@@ -129,7 +129,7 @@ Workshop launch flow:
     participant Daemon
     participant TaskRunner as Task runner
     participant LXD as LXD backend
-    participant ZFS as ZFS storage
+    participant Storage as Storage backend
     participant Interfaces as Interface system
 
     CLI->>API: POST /v1/projects/{id}/workshops (workshop.yaml)
@@ -137,20 +137,20 @@ Workshop launch flow:
     Daemon->>TaskRunner: Queue launch tasks
 
     TaskRunner->>LXD: Create workshop container
-    LXD->>ZFS: Create root filesystem
-    ZFS-->>LXD: Filesystem ready
+    LXD->>Storage: Create root filesystem
+    Storage-->>LXD: Filesystem ready
     LXD-->>TaskRunner: Container created
 
     TaskRunner->>LXD: Install system SDK
-    LXD->>ZFS: Take base snapshot
-    ZFS-->>LXD: Snapshot created
+    LXD->>Storage: Take base snapshot
+    Storage-->>LXD: Snapshot created
     LXD-->>TaskRunner: System SDK installed
 
     loop For each SDK in definition
       TaskRunner->>LXD: Install SDK
       LXD->>LXD: Run setup-base hook
-      LXD->>ZFS: Take SDK snapshot
-      ZFS-->>LXD: Snapshot created
+      LXD->>Storage: Take SDK snapshot
+      Storage-->>LXD: Snapshot created
       LXD-->>TaskRunner: SDK installed
     end
 
