@@ -119,7 +119,7 @@ func (s *secretSuite) TestBeforePrepareSlotRejectsBlankProvider(c *check.C) {
 
 	err := interfaces.BeforePrepareSlot(s.iface, slot)
 	c.Check(err, check.ErrorMatches,
-		`secret slot "provider" must contain a non empty string value`)
+		`validating provider: "provider" key must not be empty`)
 }
 
 // TestBeforePrepareSlotRejectsEmptyProvider checks that an empty string
@@ -132,7 +132,7 @@ func (s *secretSuite) TestBeforePrepareSlotRejectsEmptyProvider(c *check.C) {
 
 	err := interfaces.BeforePrepareSlot(s.iface, slot)
 	c.Check(err, check.ErrorMatches,
-		`secret slot "provider" must contain a non empty string value`)
+		`validating provider: "provider" key must not be empty`)
 }
 
 // TestBeforePrepareSlotRejectsNonStringProvider checks that a provider value
@@ -145,7 +145,7 @@ func (s *secretSuite) TestBeforePrepareSlotRejectsNonStringProvider(c *check.C) 
 
 	err := interfaces.BeforePrepareSlot(s.iface, slot)
 	c.Check(err, check.ErrorMatches,
-		`secret slot "provider" must be a string`)
+		`validating provider: "provider" key must be a string`)
 }
 
 // TestBeforePrepareSlotRejectsUnknownProvider checks that naming a provider
@@ -158,7 +158,7 @@ func (s *secretSuite) TestBeforePrepareSlotRejectsUnknownProvider(c *check.C) {
 
 	err := interfaces.BeforePrepareSlot(s.iface, slot)
 	c.Check(err, check.ErrorMatches,
-		`no provider "notknown" registered`)
+		`validating provider: unknown provider "notknown"`)
 }
 
 // TestBeforePrepareSlotRejectsUnsupportedProvider checks that the builtin
