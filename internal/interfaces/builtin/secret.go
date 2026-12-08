@@ -70,6 +70,12 @@ const (
 	// in a secret slot.
 	secretSlotCollectionKey = "collection"
 
+	// secretSlotProviderKey identifies the secret provider a slot names.
+	secretSlotProviderKey = "provider"
+
+	// builtinProviderKeyring is the name of the built-in host keyring provider.
+	builtinProviderKeyring = "keyring"
+
 	// defaultSecretCollection is used when a secret slot does not select a host
 	// keyring collection.
 	defaultSecretCollection = "default"
@@ -97,6 +103,7 @@ func (secretInterface) BeforePrepareSlot(slot *sdk.SlotInfo) error {
 	knownSlotKeys := []string{
 		secretSlotAttributesKey,
 		secretSlotCollectionKey,
+		secretSlotProviderKey,
 	}
 	attrKeys := slices.Collect(maps.Keys(slot.Attrs))
 	unknownKeys := slices.DeleteFunc(attrKeys, func(key string) bool {
@@ -104,6 +111,10 @@ func (secretInterface) BeforePrepareSlot(slot *sdk.SlotInfo) error {
 	})
 	if len(unknownKeys) > 0 {
 		return errors.New("unsupported keys found in secret slot")
+	}
+
+	if err := validateProvider(slot.Attrs); err != nil {
+		return fmt.Errorf("validating provider: %w", err)
 	}
 
 	rawAttributes, exists := slot.Attrs[secretSlotAttributesKey]
@@ -161,9 +172,14 @@ func (secretInterface) MaintainConnection(
 }
 
 // secretSlotLookupEqual reports whether two secret slot attribute maps carry
-// the same host keyring lookup: the same collection and the same search
-// attributes.
+// the same secret lookup: the same provider, the same collection, and the
+// same search attributes. An absent provider and the explicit keyring provider
+// are treated as equivalent, because both mean the host keyring.
 func secretSlotLookupEqual(oldAttrs, newAttrs map[string]any) bool {
+	if effectiveProvider(oldAttrs) != effectiveProvider(newAttrs) {
+		return false
+	}
+
 	oldCollection, _ := oldAttrs[secretSlotCollectionKey].(string)
 	newCollection, _ := newAttrs[secretSlotCollectionKey].(string)
 	if oldCollection != newCollection {
@@ -173,6 +189,50 @@ func secretSlotLookupEqual(oldAttrs, newAttrs map[string]any) bool {
 	oldAttributes, _ := oldAttrs[secretSlotAttributesKey].(map[string]any)
 	newAttributes, _ := newAttrs[secretSlotAttributesKey].(map[string]any)
 	return maps.Equal(oldAttributes, newAttributes)
+}
+
+// effectiveProvider returns the provider name from a slot's attribute map.
+// An absent or blank provider defaults to the keyring.
+func effectiveProvider(attrs map[string]any) string {
+	provider, _ := attrs[secretSlotProviderKey].(string)
+	if provider == "" {
+		return builtinProviderKeyring
+	}
+	return provider
+}
+
+// validateProvider checks that the provider named in the slot attributes
+// is accepted. An absent provider defaults to the keyring and is accepted
+// without error. A non-string or blank value is rejected, as is any name
+// other than the built-in keyring provider.
+func validateProvider(attrs map[string]any) error {
+	rawProvider, hasProvider := attrs[secretSlotProviderKey]
+	if !hasProvider {
+		return nil
+	}
+
+	provider, ok := rawProvider.(string)
+	if !ok {
+		return fmt.Errorf(
+			`%q key must be a string`,
+			secretSlotProviderKey,
+		)
+	}
+
+	if strings.TrimSpace(provider) == "" {
+		return fmt.Errorf(
+			`%q key must not be empty`,
+			secretSlotProviderKey,
+		)
+	}
+
+	if provider != builtinProviderKeyring {
+		return fmt.Errorf(
+			`unknown provider %q`,
+			provider,
+		)
+	}
+	return nil
 }
 
 // Name implements [interfaces.Interface], returning the unique name of

@@ -160,6 +160,10 @@ Use only these keys in the slot:
   Any other value is matched against collection labels.
   The label must identify exactly one collection.
 
+- :samp:`provider` optionally names the secret provider.
+  When omitted or set to :samp:`keyring`, the host keyring is used.
+  Only :samp:`keyring` is supported at the moment.
+
 Apply the definition with :command:`workshop launch` for a new workshop,
 or refresh an existing one:
 

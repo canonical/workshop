@@ -95,6 +95,72 @@ func (s *secretSuite) TestBeforePrepareSlotKeepsCollection(c *check.C) {
 	c.Check(slot.Attrs["collection"], check.Equals, "non-default-test")
 }
 
+// TestBeforePrepareSlotAcceptsExplicitKeyringProvider checks that a secret
+// slot with provider set to the built-in keyring is accepted and validated
+// just like a slot with no provider key.
+func (s *secretSuite) TestBeforePrepareSlotAcceptsExplicitKeyringProvider(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"provider":   "keyring",
+		"attributes": map[string]any{"service": "github"},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Assert(err, check.IsNil)
+	c.Check(slot.Attrs["collection"], check.Equals, "default")
+}
+
+// TestBeforePrepareSlotRejectsBlankProvider checks that a secret slot with
+// a blank provider value is rejected before the provider name is evaluated.
+func (s *secretSuite) TestBeforePrepareSlotRejectsBlankProvider(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"provider":   " ",
+		"attributes": map[string]any{"service": "github"},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`validating provider: "provider" key must not be empty`)
+}
+
+// TestBeforePrepareSlotRejectsEmptyProvider checks that an empty string
+// provider value is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsEmptyProvider(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"provider":   "",
+		"attributes": map[string]any{"service": "github"},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`validating provider: "provider" key must not be empty`)
+}
+
+// TestBeforePrepareSlotRejectsNonStringProvider checks that a provider value
+// that is not a string is rejected with a type error.
+func (s *secretSuite) TestBeforePrepareSlotRejectsNonStringProvider(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"provider":   int64(42),
+		"attributes": map[string]any{"service": "github"},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`validating provider: "provider" key must be a string`)
+}
+
+// TestBeforePrepareSlotRejectsUnknownProvider checks that naming a provider
+// other than keyring stops the launch and reports which provider is unknown.
+func (s *secretSuite) TestBeforePrepareSlotRejectsUnknownProvider(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"provider":   "notknown",
+		"attributes": map[string]any{"service": "github"},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`validating provider: unknown provider "notknown"`)
+}
+
 // TestBeforePrepareSlotRejectsUnsupportedProvider checks that the builtin
 // interface only accepts secret slots owned by the system SDK.
 func (s *secretSuite) TestBeforePrepareSlotRejectsUnsupportedProvider(c *check.C) {
@@ -296,6 +362,39 @@ func (s *secretSuite) TestMaintainConnectionMissingSnapshotUnchanged(c *check.C)
 
 	c.Check(s.iface.MaintainConnection(nil, nil, slot, nil),
 		check.Equals, true)
+}
+
+// TestMaintainConnectionProviderAbsentAndKeyringEquivalent checks that an
+// absent provider and an explicit keyring provider are treated as the same
+// lookup, because both mean the host keyring.
+func (s *secretSuite) TestMaintainConnectionProviderAbsentAndKeyringEquivalent(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"provider":   "keyring",
+		"attributes": map[string]any{"service": "github"},
+	})
+	old := map[string]any{
+		"attributes": map[string]any{"service": "github"},
+	}
+
+	c.Check(s.iface.MaintainConnection(nil, nil, slot, old),
+		check.Equals, true)
+}
+
+// TestMaintainConnectionProviderChanged checks that changing the provider
+// from keyring to another name drops the connection, because the secret is
+// now expected from a different source.
+func (s *secretSuite) TestMaintainConnectionProviderChanged(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"provider":   "notknown",
+		"attributes": map[string]any{"service": "github"},
+	})
+	old := map[string]any{
+		"provider":   "keyring",
+		"attributes": map[string]any{"service": "github"},
+	}
+
+	c.Check(s.iface.MaintainConnection(nil, nil, slot, old),
+		check.Equals, false)
 }
 
 func secretSlot(attrs map[string]any) *sdk.SlotInfo {
