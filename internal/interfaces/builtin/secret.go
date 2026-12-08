@@ -20,6 +20,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/canonical/workshop/internal/interfaces"
 	"github.com/canonical/workshop/internal/sdk"
@@ -62,6 +64,10 @@ const secretBaseDeclarationSlots = `
 `
 
 const (
+	// defaultSecretCollection is used when a secret slot does not select a host
+	// keyring collection.
+	defaultSecretCollection = "default"
+
 	// secretSlotAttributesKey identifies the host keyring search attributes in
 	// a secret slot.
 	secretSlotAttributesKey = "attributes"
@@ -70,19 +76,194 @@ const (
 	// in a secret slot.
 	secretSlotCollectionKey = "collection"
 
-	// secretSlotProviderKey identifies the secret provider a slot names.
-	secretSlotProviderKey = "provider"
-
 	// builtinProviderKeyring is the name of the built-in host keyring provider.
 	builtinProviderKeyring = "keyring"
 
-	// defaultSecretCollection is used when a secret slot does not select a host
-	// keyring collection.
-	defaultSecretCollection = "default"
+	// secretSlotMaxAttrs is the most top-level keys a secret slot may
+	// declare. See the specification, "Limits on slot keys".
+	secretSlotMaxAttrs = 16
+
+	// secretSlotMaxKeyNameLen is the longest a key name may be, in
+	// characters. It applies to top-level keys and to map entry names.
+	secretSlotMaxKeyNameLen = 256
+
+	// secretSlotMaxMapEntries is the most entries a single map value may
+	// hold.
+	secretSlotMaxMapEntries = 16
+
+	// secretSlotMaxStringValueLen is the longest a value of type string
+	// may be, in characters. It applies to top-level string values and
+	// to map entry values, but not to key names.
+	secretSlotMaxStringValueLen = 512
+
+	// secretSlotProviderKey identifies the secret provider a slot names.
+	secretSlotProviderKey = "provider"
 
 	// secretSummary describes the purpose of the secret interface.
 	secretSummary = `allows SDKs to consume secrets from the host keyring`
 )
+
+// containsControlChar reports whether s contains any Unicode control
+// character.
+func containsControlChar(s string) bool {
+	return strings.ContainsFunc(s, unicode.IsControl)
+}
+
+// truncateForError returns a representation of s safe for error messages.
+// Callers use it when a slot key or entry name failed validation and must
+// appear in the diagnostic identifying the fault. The name could be
+// arbitrarily large, so it is quoted with %q (which escapes control
+// characters and invalid UTF-8) and truncated at 80 bytes with "…" so the
+// error output stays bounded.
+func truncateForError(s string) string {
+	const maxDisplay = 80
+	if len(s) <= maxDisplay {
+		return fmt.Sprintf("%q", s)
+	}
+	return fmt.Sprintf("%q…", s[:maxDisplay])
+}
+
+// typeName returns a human-readable name for a Go value's kind. Callers use
+// it when a slot value has an unsupported type and the diagnostic must tell
+// the user what was found without printing the value itself. It maps common
+// kinds to short names ("number", "list") and returns "unknown" for
+// anything unrecognised.
+func typeName(v any) string {
+	switch v.(type) {
+	case string:
+		return "string"
+	case map[string]any:
+		return "map"
+	case bool:
+		return "bool"
+	case float64, int64:
+		return "number"
+	case []any:
+		return "list"
+	default:
+		return "unknown"
+	}
+}
+
+// validateSlotKeyName checks that name is valid under the limits on slot key
+// names. It returns a bare description of the problem; callers add the name's
+// position in the slot. Length is checked first so that later checks on
+// strings that exceed the limit do not process an unbounded input.
+func validateSlotKeyName(name string) error {
+	if utf8.RuneCountInString(name) > secretSlotMaxKeyNameLen {
+		return fmt.Errorf("exceeds maximum length of %d characters",
+			secretSlotMaxKeyNameLen)
+	}
+	if !utf8.ValidString(name) {
+		return errors.New("is not valid UTF-8")
+	}
+	if strings.TrimSpace(name) == "" {
+		return errors.New("cannot be empty")
+	}
+	if containsControlChar(name) {
+		return errors.New("contains control characters")
+	}
+	return nil
+}
+
+// validateSlotKeyValue validates a single top-level key and its value against
+// the limits common to all secret providers.
+func validateSlotKeyValue(key string, rawValue any) error {
+	if strings.TrimSpace(key) == "" {
+		return errors.New("key name cannot be empty")
+	}
+	if err := validateSlotKeyName(key); err != nil {
+		return fmt.Errorf("key %s %v", truncateForError(key), err)
+	}
+
+	switch value := rawValue.(type) {
+	case string:
+		if err := validateSlotStringValue(value); err != nil {
+			return fmt.Errorf("key %q value %v", key, err)
+		}
+	case map[string]any:
+		if err := validateSlotMapValue(value); err != nil {
+			return fmt.Errorf("key %q %v", key, err)
+		}
+	default:
+		return fmt.Errorf("key %q must be a string or map, found %s",
+			key, typeName(value))
+	}
+
+	return nil
+}
+
+// validateSlotLimits applies the limits on slot keys that are common to all
+// secret providers, returning an error for the first violation found. It
+// checks the number of keys, each key and map entry name, and each value's
+// type, length, and content.
+func validateSlotLimits(attrs map[string]any) error {
+	if len(attrs) > secretSlotMaxAttrs {
+		return fmt.Errorf("slot has %d keys, maximum is %d",
+			len(attrs), secretSlotMaxAttrs)
+	}
+
+	for _, key := range slices.Sorted(maps.Keys(attrs)) {
+		if err := validateSlotKeyValue(key, attrs[key]); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// validateSlotMapValue checks that a map value is valid under the limits on
+// slot map values. It returns a bare description of the problem that may
+// include the entry key at fault; callers add the top-level key position.
+func validateSlotMapValue(value map[string]any) error {
+	if len(value) > secretSlotMaxMapEntries {
+		return fmt.Errorf("has %d entries, maximum is %d",
+			len(value), secretSlotMaxMapEntries)
+	}
+	for _, entryKey := range slices.Sorted(maps.Keys(value)) {
+		entryValue := value[entryKey]
+
+		if strings.TrimSpace(entryKey) == "" {
+			return errors.New("entry name cannot be empty")
+		}
+		if err := validateSlotKeyName(entryKey); err != nil {
+			return fmt.Errorf("entry %s %v",
+				truncateForError(entryKey), err)
+		}
+		entryString, ok := entryValue.(string)
+		if !ok {
+			return fmt.Errorf(
+				"entry %q must be a string, found %s",
+				entryKey, typeName(entryValue))
+		}
+		if err := validateSlotStringValue(entryString); err != nil {
+			return fmt.Errorf("entry %q value %v",
+				entryKey, err)
+		}
+	}
+	return nil
+}
+
+// validateSlotStringValue checks that value is valid under the limits on slot
+// string values. It returns a bare description of the problem; callers add
+// the value's position in the slot. Length is checked first so that later
+// checks on strings that exceed the limit do not process an unbounded input.
+func validateSlotStringValue(value string) error {
+	if utf8.RuneCountInString(value) > secretSlotMaxStringValueLen {
+		return fmt.Errorf("exceeds maximum length of %d characters",
+			secretSlotMaxStringValueLen)
+	}
+	if !utf8.ValidString(value) {
+		return errors.New("is not valid UTF-8")
+	}
+	if strings.TrimSpace(value) == "" {
+		return errors.New("cannot be empty")
+	}
+	if containsControlChar(value) {
+		return errors.New("contains control characters")
+	}
+	return nil
+}
 
 // AutoConnect implements [interfaces.Interface]. It returns true to
 // defer entirely to the base declaration policy, which denies
@@ -98,6 +279,11 @@ func (secretInterface) BeforePrepareSlot(slot *sdk.SlotInfo) error {
 	if slot.Sdk.Type != sdk.System {
 		return errors.New(
 			"secret interface slots are only supported by the system SDK")
+	}
+
+	// Limits on slot keys apply to all providers.
+	if err := validateSlotLimits(slot.Attrs); err != nil {
+		return err
 	}
 
 	knownSlotKeys := []string{
@@ -130,27 +316,15 @@ func (secretInterface) BeforePrepareSlot(slot *sdk.SlotInfo) error {
 		return errors.New("at least one attribute must be defined for a secret slot")
 	}
 
-	for key, value := range attributes {
-		if strings.TrimSpace(key) == "" {
-			return errors.New("secret slot attribute name cannot be empty")
-		}
-		if _, ok := value.(string); !ok {
-			return fmt.Errorf("attribute %q must be of type string", key)
-		}
-	}
-
 	rawCollection, exists := slot.Attrs[secretSlotCollectionKey]
 	if !exists {
 		slot.Attrs[secretSlotCollectionKey] = defaultSecretCollection
 		return nil
 	}
 
-	collection, ok := rawCollection.(string)
-	if !ok {
+	_, isString := rawCollection.(string)
+	if !isString {
 		return errors.New("secret slot collection key must have a string value")
-	}
-	if strings.TrimSpace(collection) == "" {
-		return errors.New("secret slot collection value must contain a non empty string value")
 	}
 
 	return nil

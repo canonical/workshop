@@ -15,7 +15,9 @@
 package builtin_test
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 
 	"gopkg.in/check.v1"
 
@@ -109,8 +111,8 @@ func (s *secretSuite) TestBeforePrepareSlotAcceptsExplicitKeyringProvider(c *che
 	c.Check(slot.Attrs["collection"], check.Equals, "default")
 }
 
-// TestBeforePrepareSlotRejectsBlankProvider checks that a secret slot with
-// a blank provider value is rejected before the provider name is evaluated.
+// TestBeforePrepareSlotRejectsBlankProvider checks that a blank string value
+// for the provider key is rejected by the general limits pass.
 func (s *secretSuite) TestBeforePrepareSlotRejectsBlankProvider(c *check.C) {
 	slot := secretSlot(map[string]any{
 		"provider":   " ",
@@ -119,11 +121,11 @@ func (s *secretSuite) TestBeforePrepareSlotRejectsBlankProvider(c *check.C) {
 
 	err := interfaces.BeforePrepareSlot(s.iface, slot)
 	c.Check(err, check.ErrorMatches,
-		`validating provider: "provider" key must not be empty`)
+		`key "provider" value cannot be empty`)
 }
 
 // TestBeforePrepareSlotRejectsEmptyProvider checks that an empty string
-// provider value is rejected.
+// provider value is rejected by the general limits pass.
 func (s *secretSuite) TestBeforePrepareSlotRejectsEmptyProvider(c *check.C) {
 	slot := secretSlot(map[string]any{
 		"provider":   "",
@@ -132,11 +134,11 @@ func (s *secretSuite) TestBeforePrepareSlotRejectsEmptyProvider(c *check.C) {
 
 	err := interfaces.BeforePrepareSlot(s.iface, slot)
 	c.Check(err, check.ErrorMatches,
-		`validating provider: "provider" key must not be empty`)
+		`key "provider" value cannot be empty`)
 }
 
-// TestBeforePrepareSlotRejectsNonStringProvider checks that a provider value
-// that is not a string is rejected with a type error.
+// TestBeforePrepareSlotRejectsNonStringProvider checks that a non-string
+// provider value is rejected by the general limits pass.
 func (s *secretSuite) TestBeforePrepareSlotRejectsNonStringProvider(c *check.C) {
 	slot := secretSlot(map[string]any{
 		"provider":   int64(42),
@@ -145,7 +147,7 @@ func (s *secretSuite) TestBeforePrepareSlotRejectsNonStringProvider(c *check.C) 
 
 	err := interfaces.BeforePrepareSlot(s.iface, slot)
 	c.Check(err, check.ErrorMatches,
-		`validating provider: "provider" key must be a string`)
+		`key "provider" must be a string or map, found number`)
 }
 
 // TestBeforePrepareSlotRejectsUnknownProvider checks that naming a provider
@@ -207,31 +209,31 @@ func (s *secretSuite) TestBeforePrepareSlotRequiresAtLeastOneAttribute(c *check.
 	c.Check(err, check.ErrorMatches, `at least one attribute must be defined for a secret slot`)
 }
 
-// TestBeforePrepareSlotRequiresNamedAttributes checks that a keyring search
-// attribute is named, so a malformed slot is rejected when the SDK is loaded
-// rather than failing later during retrieval.
+// TestBeforePrepareSlotRequiresNamedAttributes checks that a blank map entry
+// name in the keyring search attributes is rejected.
 func (s *secretSuite) TestBeforePrepareSlotRequiresNamedAttributes(c *check.C) {
 	slot := secretSlot(map[string]any{
 		"attributes": map[string]any{" ": "github"},
 	})
 
 	err := interfaces.BeforePrepareSlot(s.iface, slot)
-	c.Check(err, check.ErrorMatches, `secret slot attribute name cannot be empty`)
+	c.Check(err, check.ErrorMatches,
+		`key "attributes" entry name cannot be empty`)
 }
 
-// TestBeforePrepareSlotRequiresStringAttributeValues checks that every keyring
-// search attribute has the string representation required by the provider.
+// TestBeforePrepareSlotRequiresStringAttributeValues checks that a non-string
+// map entry value in the keyring search attributes is rejected.
 func (s *secretSuite) TestBeforePrepareSlotRequiresStringAttributeValues(c *check.C) {
 	slot := secretSlot(map[string]any{
 		"attributes": map[string]any{"service": int64(42)},
 	})
 
 	err := interfaces.BeforePrepareSlot(s.iface, slot)
-	c.Check(err, check.ErrorMatches, `attribute "service" must be of type string`)
+	c.Check(err, check.ErrorMatches, `key "attributes" entry "service" must be a string, found number`)
 }
 
-// TestBeforePrepareSlotRequiresStringCollection checks that an optional
-// keyring collection selector is represented as a string.
+// TestBeforePrepareSlotRequiresStringCollection checks that a non-string
+// collection key is rejected.
 func (s *secretSuite) TestBeforePrepareSlotRequiresStringCollection(c *check.C) {
 	slot := secretSlot(map[string]any{
 		"collection": int64(42),
@@ -239,11 +241,11 @@ func (s *secretSuite) TestBeforePrepareSlotRequiresStringCollection(c *check.C) 
 	})
 
 	err := interfaces.BeforePrepareSlot(s.iface, slot)
-	c.Check(err, check.ErrorMatches, `secret slot collection key must have a string value`)
+	c.Check(err, check.ErrorMatches, `key "collection" must be a string or map, found number`)
 }
 
-// TestBeforePrepareSlotRequiresNonEmptyCollection checks that an explicitly
-// selected keyring collection contains a usable name.
+// TestBeforePrepareSlotRequiresNonEmptyCollection checks that a blank
+// collection key is rejected.
 func (s *secretSuite) TestBeforePrepareSlotRequiresNonEmptyCollection(c *check.C) {
 	slot := secretSlot(map[string]any{
 		"collection": " ",
@@ -251,7 +253,7 @@ func (s *secretSuite) TestBeforePrepareSlotRequiresNonEmptyCollection(c *check.C
 	})
 
 	err := interfaces.BeforePrepareSlot(s.iface, slot)
-	c.Check(err, check.ErrorMatches, `secret slot collection value must contain a non empty string value`)
+	c.Check(err, check.ErrorMatches, `key "collection" value cannot be empty`)
 }
 
 // TestMaintainConnectionUnchanged checks that a connection is kept while the
@@ -397,6 +399,299 @@ func (s *secretSuite) TestMaintainConnectionProviderChanged(c *check.C) {
 		check.Equals, false)
 }
 
+// TestBeforePrepareSlotRejectsTooManyKeys checks that a secret slot with more
+// than 16 top-level keys is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsTooManyKeys(c *check.C) {
+	attrs := map[string]any{
+		"attributes": map[string]any{"service": "github"},
+	}
+	for i := range 15 {
+		attrs[fmt.Sprintf("key-%d", i)] = "value"
+	}
+	// 1 + 15 = 16, within limit. Add one more to exceed.
+	attrs["extra"] = "overflow"
+	slot := secretSlot(attrs)
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches, `slot has 17 keys, maximum is 16`)
+}
+
+// TestBeforePrepareSlotRejectsKeyNameTooLong checks that a key name longer than
+// 256 characters is rejected, and that the displayed key is truncated.
+func (s *secretSuite) TestBeforePrepareSlotRejectsKeyNameTooLong(c *check.C) {
+	longKey := strings.Repeat("a", 257)
+	slot := secretSlot(map[string]any{
+		longKey: "value",
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "a{80}"… exceeds maximum length of 256 characters`)
+}
+
+// TestBeforePrepareSlotRejectsKeyNameWithControlChar checks that a key name
+// containing a control character is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsKeyNameWithControlChar(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"bad\x00key": "value",
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "bad\\x00key" contains control characters`)
+}
+
+// TestBeforePrepareSlotRejectsKeyNameEmpty checks that a blank key name is
+// rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsKeyNameEmpty(c *check.C) {
+	slot := secretSlot(map[string]any{
+		" ": "value",
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches, `key name cannot be empty`)
+}
+
+// TestBeforePrepareSlotRejectsStringValueTooLong checks that a string value
+// longer than 512 characters is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsStringValueTooLong(c *check.C) {
+	longValue := strings.Repeat("a", 513)
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{"service": "github"},
+		"collection": longValue,
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "collection" value exceeds maximum length of 512 characters`)
+}
+
+// TestBeforePrepareSlotRejectsStringValueWithControlChar checks that a string
+// value containing a control character is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsStringValueWithControlChar(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{"service": "github"},
+		"collection": "bad\x01value",
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "collection" value contains control characters`)
+}
+
+// TestBeforePrepareSlotRejectsStringValueEmpty checks that a blank string
+// value is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsStringValueEmpty(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{"service": "github"},
+		"collection": "  ",
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches, `key "collection" value cannot be empty`)
+}
+
+// TestBeforePrepareSlotRejectsMapTooLarge checks that a map value with more
+// than 16 entries is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsMapTooLarge(c *check.C) {
+	attrs := make(map[string]any, 17)
+	for i := range 17 {
+		attrs[fmt.Sprintf("key-%d", i)] = "value"
+	}
+	slot := secretSlot(map[string]any{
+		"attributes": attrs,
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "attributes" has 17 entries, maximum is 16`)
+}
+
+// TestBeforePrepareSlotRejectsMapEntryNameTooLong checks that a map entry
+// name longer than 256 characters is rejected, and that the displayed
+// entry name is truncated.
+func (s *secretSuite) TestBeforePrepareSlotRejectsMapEntryNameTooLong(c *check.C) {
+	longKey := strings.Repeat("a", 257)
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{longKey: "value"},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "attributes" entry "a{80}"… exceeds maximum length of 256 characters`)
+}
+
+// TestBeforePrepareSlotRejectsMapEntryValueTooLong checks that a map entry
+// value longer than 512 characters is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsMapEntryValueTooLong(c *check.C) {
+	longValue := strings.Repeat("a", 513)
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{"service": longValue},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "attributes" entry "service" value exceeds maximum length of 512 characters`)
+}
+
+// TestBeforePrepareSlotRejectsMapEntryValueWithControlChar checks that a map
+// entry value containing a control character is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsMapEntryValueWithControlChar(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{"service": "bad\x01value"},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "attributes" entry "service" value contains control characters`)
+}
+
+// TestBeforePrepareSlotRejectsMapEntryValueEmpty checks that a blank map entry
+// value is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsMapEntryValueEmpty(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{"service": "  "},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "attributes" entry "service" value cannot be empty`)
+}
+
+// TestBeforePrepareSlotRejectsWrongValueType checks that a top-level key whose
+// value is not a string or map is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsWrongValueType(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{"service": "github"},
+		"enabled":    true,
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "enabled" must be a string or map, found bool`)
+}
+
+// TestBeforePrepareSlotRejectsListValue checks that a top-level key whose
+// value is a list is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsListValue(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{"service": "github"},
+		"items":      []any{"a", "b"},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "items" must be a string or map, found list`)
+}
+
+// TestBeforePrepareSlotAcceptsSlotAtLimits checks that a secret slot whose
+// entries sit exactly at the limits, including multi-byte text, is accepted
+// and normalised.
+func (s *secretSuite) TestBeforePrepareSlotAcceptsSlotAtLimits(c *check.C) {
+	attributes := make(map[string]any, 16)
+	for i := range 15 {
+		attributes[fmt.Sprintf("key-%d", i)] = "value"
+	}
+	attributes[strings.Repeat("é", 256)] = strings.Repeat("é", 512)
+
+	slot := secretSlot(map[string]any{"attributes": attributes})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Assert(err, check.IsNil)
+	c.Check(slot.Attrs["collection"], check.Equals, "default")
+}
+
+// TestBeforePrepareSlotRejectsFloatValue checks that a top-level key whose
+// value is a number is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsFloatValue(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{"service": "github"},
+		"port":       float64(42),
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "port" must be a string or map, found number`)
+}
+
+// TestBeforePrepareSlotRejectsInvalidUTF8KeyName checks that a key name that
+// is not valid UTF-8 is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsInvalidUTF8KeyName(c *check.C) {
+	slot := secretSlot(map[string]any{"bad\xffkey": "value"})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches, `key "bad\\xffkey" is not valid UTF-8`)
+}
+
+// TestBeforePrepareSlotRejectsInvalidUTF8StringValue checks that a string
+// value that is not valid UTF-8 is rejected without exposing the value.
+func (s *secretSuite) TestBeforePrepareSlotRejectsInvalidUTF8StringValue(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{"service": "github"},
+		"collection": "bad\xffvalue",
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches, `key "collection" value is not valid UTF-8`)
+}
+
+// TestBeforePrepareSlotRejectsMapEntryNameWithControlChar checks that a map
+// entry name containing a control character is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsMapEntryNameWithControlChar(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{"bad\x00name": "value"},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "attributes" entry "bad\\x00name" contains control characters`)
+}
+
+// TestBeforePrepareSlotRejectsMultibyteKeyNameTooLong checks that a key name
+// whose Unicode character count exceeds the limit is rejected, and that the
+// displayed name is truncated.
+func (s *secretSuite) TestBeforePrepareSlotRejectsMultibyteKeyNameTooLong(c *check.C) {
+	longKey := strings.Repeat("é", 257)
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{longKey: "value"},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "attributes" entry "é{40}"… exceeds maximum length of 256 characters`)
+}
+
+// TestBeforePrepareSlotRejectsMultibyteStringValueTooLong checks that a string
+// value whose Unicode character count exceeds the limit is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsMultibyteStringValueTooLong(c *check.C) {
+	longValue := strings.Repeat("é", 513)
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{"service": "github"},
+		"collection": longValue,
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "collection" value exceeds maximum length of 512 characters`)
+}
+
+// TestBeforePrepareSlotRejectsNestedMapEntryValue checks that a map entry
+// whose value is itself a map is rejected.
+func (s *secretSuite) TestBeforePrepareSlotRejectsNestedMapEntryValue(c *check.C) {
+	slot := secretSlot(map[string]any{
+		"attributes": map[string]any{
+			"service": map[string]any{"nested": "value"},
+		},
+	})
+
+	err := interfaces.BeforePrepareSlot(s.iface, slot)
+	c.Check(err, check.ErrorMatches,
+		`key "attributes" entry "service" must be a string, found map`)
+}
+
+// TestSanitizeRejectsSlotOverLimit checks that the full sanitisation error
+// identifies the SDK, slot, and offending key without exposing the value.
+
 func secretSlot(attrs map[string]any) *sdk.SlotInfo {
 	return &sdk.SlotInfo{
 		Sdk:       &sdk.Info{Name: "system", Type: sdk.System},
@@ -404,6 +699,27 @@ func secretSlot(attrs map[string]any) *sdk.SlotInfo {
 		Interface: "secret",
 		Attrs:     attrs,
 	}
+}
+
+func (s *secretSuite) TestSanitizeRejectsSlotOverLimit(c *check.C) {
+	yaml := `name: system
+type: system
+base: ubuntu@22.04
+slots:
+ secret:
+  interface: secret
+  attributes:
+   service: ` + strings.Repeat("s3cr3t", 100) + "\n"
+
+	_, err := sdk.ReadSdkInfo(
+		[]byte(yaml), s.projectId, "ws", nil, func(info *sdk.Info) error {
+			return builtin.Sanitize(info, workshop.RuntimeLXDContainer)
+		})
+
+	c.Assert(err, check.NotNil)
+	c.Check(err, check.ErrorMatches,
+		`"system" SDK has bad slots: secret \(key "attributes" entry "service" value exceeds maximum length of 512 characters\)`)
+	c.Check(err.Error(), check.Not(check.Matches), "s3cr3t")
 }
 
 func (s *secretSuite) TestSecretPlugSupportsAllRuntimes(c *check.C) {
