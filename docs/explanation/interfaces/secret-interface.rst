@@ -87,6 +87,12 @@ An optional :samp:`collection` selects the keyring collection to search;
 the keyring's :samp:`default` collection is used if the slot doesn't name one.
 A non-default value is matched against collection labels
 and must identify exactly one collection.
+
+An optional :samp:`provider` names the secret provider to retrieve the
+value from.
+When omitted or set to :samp:`keyring`, the host keyring is used.
+Only :samp:`keyring` is supported at the moment.
+
 For the full grammar,
 see :ref:`ref_workshop_definition_interfaces`.
 
@@ -133,7 +139,8 @@ it only permits later requests.
 
 After the connection is established,
 :command:`workshop refresh` keeps it
-as long as the slot's :samp:`attributes` and :samp:`collection` stay the same.
+as long as the slot's :samp:`attributes`, :samp:`collection`, and
+:samp:`provider` stay the same.
 A refresh that changes either of them
 will disconnect the plug and report a warning,
 because the new lookup can match a different item;

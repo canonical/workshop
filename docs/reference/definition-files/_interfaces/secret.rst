@@ -20,7 +20,7 @@ to processes in the workshop on request.
   Other SDKs cannot declare secret slots.
 
 A secret slot describes the host keyring item to look up, never its value.
-It takes these attributes and no others:
+It takes these attributes:
 
 .. list-table::
    :header-rows: 1
@@ -47,6 +47,12 @@ It takes these attributes and no others:
        and must identify exactly one collection;
        no match or multiple matches make the request fail.
        When given, the value can't be empty or blank.
+
+   * - :samp:`provider` (optional)
+     - string
+     - Secret provider to retrieve the value from.
+       When omitted or set to :samp:`keyring`, the host keyring is used.
+       Only :samp:`keyring` is supported at the moment.
 
 
 .. code-block:: yaml
