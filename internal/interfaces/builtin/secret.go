@@ -114,7 +114,7 @@ func (secretInterface) BeforePrepareSlot(slot *sdk.SlotInfo) error {
 	}
 
 	if err := validateProvider(slot.Attrs); err != nil {
-		return err
+		return fmt.Errorf("validating provider: %w", err)
 	}
 
 	rawAttributes, exists := slot.Attrs[secretSlotAttributesKey]
@@ -214,21 +214,21 @@ func validateProvider(attrs map[string]any) error {
 	provider, ok := rawProvider.(string)
 	if !ok {
 		return fmt.Errorf(
-			`secret slot %q must be a string`,
+			`%q key must be a string`,
 			secretSlotProviderKey,
 		)
 	}
 
 	if strings.TrimSpace(provider) == "" {
 		return fmt.Errorf(
-			`secret slot %q must contain a non empty string value`,
+			`%q key must not be empty`,
 			secretSlotProviderKey,
 		)
 	}
 
 	if provider != builtinProviderKeyring {
 		return fmt.Errorf(
-			`no provider %q registered`,
+			`unknown provider %q`,
 			provider,
 		)
 	}
