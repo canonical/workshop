@@ -56,6 +56,7 @@ func (s *cloudConfigSuite) TestCloudConfigTemplateRendersVars(c *check.C) {
 	vars := cloudConfigVars{
 		FsFreezePath:             "/wsp/bin/fsfreeze",
 		HasGRUB:                  true,
+		HasLXDAgent:              true,
 		StartTimeout:             123,
 		WorkshopCtlPath:          "/wsp/bin/workshopctl",
 		WorkshopSecretSocketPath: "/wsp/run/workshop.socket.secret",
@@ -78,6 +79,8 @@ func (s *cloudConfigSuite) TestCloudConfigTemplateRendersVars(c *check.C) {
 	c.Check(out, check.Matches,
 		`(?s).*- update-grub.*`)
 	c.Check(out, check.Matches,
+		`(?s).*needrestart/conf\.d.*`)
+	c.Check(out, check.Matches,
 		`(?s).*- install --directory --mode=755 /project /usr/local/bin /usr/local/lib/workshop /wsp/state.*`)
 	c.Check(out, check.Matches,
 		`(?s).*ListenStream=/wsp/run/workshop\.socket\.secret.*`)
@@ -92,7 +95,7 @@ func (s *cloudConfigSuite) TestCloudConfigTemplateRendersVars(c *check.C) {
 	c.Check(out, check.Matches,
 		`(?s).*StandardOutput=socket.*`)
 	c.Check(out, check.Matches,
-		`(?s).*systemctl enable --now workshop-secret\.socket.*`)
+		`(?s).*systemctl enable --no-reload workshop-secret\.socket.*`)
 }
 
 // TestMakeCloudConfigVarsContainer checks that container variables exclude the
@@ -104,6 +107,7 @@ func (s *cloudConfigSuite) TestMakeCloudConfigVarsContainer(c *check.C) {
 
 	c.Check(vars.FsFreezePath, check.Equals, "")
 	c.Check(vars.HasGRUB, check.Equals, false)
+	c.Check(vars.HasLXDAgent, check.Equals, false)
 	c.Check(vars.StartTimeout, check.Equals,
 		startTimeoutContainer.Nanoseconds())
 	c.Check(vars.WorkshopSecretSocketPath, check.Equals,
@@ -120,6 +124,7 @@ func (s *cloudConfigSuite) TestMakeCloudConfigVarsVM(c *check.C) {
 
 	c.Check(vars.FsFreezePath, check.Equals, dirs.FsFreezePath)
 	c.Check(vars.HasGRUB, check.Equals, true)
+	c.Check(vars.HasLXDAgent, check.Equals, true)
 	c.Check(vars.StartTimeout, check.Equals, startTimeoutVM.Nanoseconds())
 	c.Check(vars.WorkshopSecretSocketPath, check.Equals,
 		dirs.WorkshopSecretSocketPath)
