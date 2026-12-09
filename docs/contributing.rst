@@ -48,7 +48,7 @@ Acceptable use of AI
 AI assistance is welcome in contributions of any kind.
 The repository ships instructions, agents, and skills for GitHub Copilot
 (see :ref:`contributing_copilot`);
-to use another assistant, point it at :file:`agents.md`.
+to use another assistant, point it at :file:`AGENTS.md`.
 
 Whichever tool you use, you're the author:
 be ready to explain any line of the change,
