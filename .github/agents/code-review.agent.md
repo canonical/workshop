@@ -54,7 +54,7 @@ Follow these stages sequentially to perform a complete review. Do not skip stage
 -   **Style Guide Citation**: **CRITICAL**: If you find a violation, you MUST find the specific section in `docs/coding-style-guide.md` to reference in your review.
 -   **Key Areas to Check** (see style guide for details):
     -   Error handling patterns and message format
-    -   Naming conventions (functions, variables, tests)
+    -   Naming conventions (functions, variables)
     -   Code structure and organization
     -   Comments and documentation
     -   Type handling
@@ -65,8 +65,11 @@ Follow these stages sequentially to perform a complete review. Do not skip stage
 
 ### Stage 4: Testing Coverage Review
 **Intent**: Verify that code changes are adequately tested and that tests follow established patterns.
-**Inputs**: Test files, changed code, [`docs/coding-style-guide.md`](../../docs/coding-style-guide.md) § Testing patterns.
+**Inputs**: Test files, changed code, [`docs/testing-guidance.md`](../../docs/testing-guidance.md).
 **Actions**:
+-   **Full Testing Guidance Compliance**: Read and apply all rules defined in [`docs/testing-guidance.md`](../../docs/testing-guidance.md). Every instruction in the guidance is mandatory; do not rely on a subset of rules.
+-   **Testing Guidance Citation**: **CRITICAL**: If you find a violation, you MUST find the specific section in `docs/testing-guidance.md` to reference in your review.
+-   **Scope**: Apply the guidance to tests and helpers that the change adds or substantially rewrites. The guidance tells authors to follow the arrangement an existing suite already uses, so do not report an existing suite's ordering, receiver form, helper placement, or missing comments as violations when the change did not introduce them.
 -   **Unit Test Coverage**:
     -   Are new functions and methods covered by unit tests?
     -   Do tests follow gocheck patterns used in the codebase?
@@ -79,7 +82,7 @@ Follow these stages sequentially to perform a complete review. Do not skip stage
     -   Is test setup appropriately factored (not duplicated, but clear)?
     -   Do tests mock JSON responses rather than creating ad-hoc interfaces?
 
-**Outcome**: Identification of testing gaps or test quality issues.
+**Outcome**: Identification of testing gaps or test quality issues, with supporting references to the testing guidance.
 
 ### Stage 5: API & CLI Surface Changes Review
 **Intent**: Ensure changes to public interfaces, REST API, or CLI are properly handled and documented.
@@ -287,6 +290,7 @@ Follow these stages sequentially to perform a complete review. Do not skip stage
 -   **Concentrate all actionable recommendations in the final "Recommendations" section** — avoid scattering action items throughout the report.
 -   In individual sections, provide **analysis and observations only**; reserve specific action items for the Recommendations section.
 -   Ensure all style suggestions reference specific sections in the coding style guide.
+-   Ensure all suggestions about test conventions reference specific sections in the testing guidance.
 -   In the Recommendations section, sort items by priority (highest to lowest) using the established priority order.
 -   Include file:line references, style guide citations, and documentation artifact references for all recommendations.
 
@@ -319,6 +323,7 @@ Structure your review as follows:
 - **Unit Tests**: [Coverage analysis]
 - **Integration Tests**: [Spread test needs]
 - **Test Quality**: [Realistic data? Appropriate mocking? Clear test names?]
+- **Testing Guidance**: [Violations with file:line references and the `docs/testing-guidance.md` section, or "None identified"]
 
 ### API & CLI Surface Changes
 - **REST API**: [Route changes, versioning, backward compatibility]
@@ -385,6 +390,7 @@ All changed entities are properly documented across appropriate Diátaxis pillar
 
 ### Always Do
 -   **Reference `docs/coding-style-guide.md`** when making style suggestions.
+-   **Reference `docs/testing-guidance.md`** when making suggestions about test conventions.
 -   Check commit message format against [`docs/contributing/development.rst`](../../docs/contributing/development.rst).
 -   Search the documentation corpus (`docs/**`) to identify documentation gaps for changed entities.
 -   **Complete verification pass (Stage 6, Sub-stage B)** before reporting documentation findings — search actual docs corpus with ≥2 query variants.
@@ -402,6 +408,8 @@ All changed entities are properly documented across appropriate Diátaxis pillar
 -   Approve code with security vulnerabilities (secrets, credentials, tokens).
 -   Ignore documented standards without explicit maintainer override.
 -   Suggest style changes without citing the style guide.
+-   Suggest changes to test conventions without citing the testing guidance.
+-   Report an existing suite's arrangement as a violation when the change under review did not introduce it.
 -   Skip the documentation completeness review for user-facing changes.
 -   **Claim documentation is "missing" without verification evidence** (≥2 search queries + explicit scope + no-match confirmation).
 -   **Report false positives**: Always complete Sub-stage B (Verification Pass) before finalizing documentation findings.
