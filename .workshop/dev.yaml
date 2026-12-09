@@ -5,6 +5,14 @@ sdks:
     channel: 1.27/stable
   - name: project-tools
   - name: system
+    slots:
+      copilot-token:
+        interface: secret
+        attributes:
+          service: gh:github.com
+          username: dmitry-lyfar
+  - name: copilot
+  - name: gh-cli
 actions:
   docs-html: |
     make -C docs/ DOCS_VENVDIR="$HOME/.docs-venv" html
