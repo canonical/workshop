@@ -257,6 +257,8 @@ criteria := []string{...}    // Too generic; criteria for what?
 **Rationale**: Improves code clarity and communicates intent. Use names that describe what the variable represents, not what it enables.
 
 
+---
+
 ## Code structure and organization
 
 **Complete related operations before moving to next attribute**
@@ -549,6 +551,8 @@ func filterByStatus[T any](items []T, status string) []T {
 
 **Rationale**: Simplifies code when type variation doesn't exist in practice.
 
+
+---
 
 ## Architecture and separation of concerns
 
@@ -958,6 +962,8 @@ func newCmdConnect() *cobra.Command {
 
 **Rationale**: Keeps command initialization clean and functions testable.
 
+
+---
 
 ## Internal package guidelines
 

@@ -236,7 +236,7 @@ const sharedStatus = "Ready" // Used for both success and error cases
 acceptable in tests to keep them self-contained and understandable.
 
 Avoid helpers that take several parameters to tune their behavior. A
-helper controlled by booleans and option structs forces every caller to
+helper controlled by flags and option structs forces every caller to
 reconstruct which combination produces the scenario they need. Write
 explicit helpers instead, each returning one clear outcome.
 
