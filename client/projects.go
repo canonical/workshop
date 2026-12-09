@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/url"
+	"strings"
 )
 
 type Project struct {
@@ -30,6 +31,9 @@ type WorkshopActionOptions struct {
 	// Supported refresh options: "update", "restore".
 	RefreshOption string `json:"refresh-option,omitempty"`
 	Verbose       bool   `json:"verbose,omitzero"`
+	// Profiles to apply on launch or refresh, after the default profile. If
+	// nil, refresh keeps the profiles applied previously.
+	Profiles *[]string `json:"profiles,omitempty"`
 }
 
 type WorkshopActionSetup struct {
@@ -87,18 +91,19 @@ func (client *Client) doWorkshopAction(projectId string, action *WorkshopActionS
 	return client.doAsync("POST", "/v1/projects/"+projectId+"/workshops", nil, nil, &body)
 }
 
-func (client *Client) Launch(projectId string, names []string, mode string, verbose bool) (changeId string, err error) {
+func (client *Client) Launch(projectId string, names []string, mode string, verbose bool, profiles *[]string) (changeId string, err error) {
 	return client.doWorkshopAction(projectId, &WorkshopActionSetup{
 		Action: "launch",
 		Names:  names,
 		Options: &WorkshopActionOptions{
-			Mode:    mode,
-			Verbose: verbose,
+			Mode:     mode,
+			Verbose:  verbose,
+			Profiles: profiles,
 		},
 	})
 }
 
-func (client *Client) Refresh(projectId string, names []string, mode string, option string, verbose bool) (changeId string, err error) {
+func (client *Client) Refresh(projectId string, names []string, mode string, option string, verbose bool, profiles *[]string) (changeId string, err error) {
 	return client.doWorkshopAction(projectId, &WorkshopActionSetup{
 		Action: "refresh",
 		Names:  names,
@@ -106,8 +111,26 @@ func (client *Client) Refresh(projectId string, names []string, mode string, opt
 			Mode:          mode,
 			RefreshOption: option,
 			Verbose:       verbose,
+			Profiles:      profiles,
 		},
 	})
+}
+
+// WorkshopPlan returns the definition that the given action, "launch" or
+// "refresh", would use for a workshop after applying profiles, as YAML. If
+// profiles is nil, refresh keeps the profiles applied previously.
+func (client *Client) WorkshopPlan(projectId, name, action string, profiles *[]string) (string, error) {
+	query := url.Values{"action": {action}}
+	if profiles != nil {
+		query.Set("profiles", strings.Join(*profiles, ","))
+	}
+
+	var plan string
+	_, err := client.doSync("GET", "/v1/projects/"+projectId+"/workshops/"+name+"/plan", query, nil, nil, &plan)
+	if err != nil {
+		return "", err
+	}
+	return plan, nil
 }
 
 func (client *Client) Restore(projectId string, names []string, verbose bool) (changeId string, err error) {

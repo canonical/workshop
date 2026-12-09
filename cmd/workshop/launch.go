@@ -31,6 +31,8 @@ type CmdLaunch struct {
 	WaitOnError bool
 	Continue    bool
 	Abort       bool
+	Plan        bool
+	Profiles    *[]string
 }
 
 func (c *CmdLaunch) Command() *cobra.Command {
@@ -59,6 +61,15 @@ the operation is aborted and no workshops are constructed.
 Also, if you change the workshop definition while fixing the error,
 you must abort the operation and restart from scratch.
 
+The "--profile" option applies your profiles to the workshop definitions,
+in the order listed. The profile named "default" is always applied first,
+if it exists. Fields set by several definitions must agree; SDKs listed
+in profiles are installed before the SDKs in the workshop definition.
+To create a profile, use "workshop create-profile".
+
+The "--plan" option prints the workshop definitions that would be used
+after applying profiles, without launching the workshops.
+
 
 Notes:
 
@@ -73,7 +84,13 @@ Launch the "nimble" and "jazzy" workshops in the current project directory:
 $ workshop launch nimble jazzy
 
 The name is optional if the project has only one workshop:
-$ workshop launch`,
+$ workshop launch
+
+Launch the "dev" workshop with the "my-toolkit" and "go" profiles:
+$ workshop launch --profile=my-toolkit,go dev
+
+Print the "dev" workshop definition after applying the profiles:
+$ workshop launch --profile=my-toolkit,go --plan dev`,
 		RunE:              c.Run,
 		ValidArgsFunction: c.complete,
 	}
@@ -93,8 +110,16 @@ $ workshop launch`,
 	cmd.PersistentFlags().BoolVar(&c.verbose, "verbose",
 		false,
 		"Combine stdout and stderr output from hooks.")
+	cmd.PersistentFlags().Var(profilesFlag{&c.Profiles}, "profile",
+		`Comma-separated list of profiles to apply after the "default" profile.`)
+	cmd.PersistentFlags().BoolVar(&c.Plan, "plan",
+		false,
+		"Print the workshop definitions after applying profiles, without launching.")
 
-	cmd.MarkFlagsMutuallyExclusive("abort", "continue", "wait-on-error")
+	cmd.MarkFlagsMutuallyExclusive("abort", "continue", "wait-on-error", "plan")
+	cmd.MarkFlagsMutuallyExclusive("plan", "no-wait")
+	cmd.MarkFlagsMutuallyExclusive("profile", "abort")
+	cmd.MarkFlagsMutuallyExclusive("profile", "continue")
 
 	return cmd
 }
@@ -130,6 +155,10 @@ func (c *CmdLaunch) Run(cmd *cobra.Command, av []string) error {
 		av = []string{name}
 	}
 
+	if c.Plan {
+		return printPlans(cli, project.Id, av, "launch", c.Profiles)
+	}
+
 	mode := "transactional"
 	if c.WaitOnError {
 		mode = "wait-on-error"
@@ -141,7 +170,7 @@ func (c *CmdLaunch) Run(cmd *cobra.Command, av []string) error {
 		mode = "abort"
 	}
 
-	changeId, err := cli.Launch(project.Id, av, mode, c.verbose)
+	changeId, err := cli.Launch(project.Id, av, mode, c.verbose, c.Profiles)
 
 	var conflictErr client.ChangeConflictError
 	switch {

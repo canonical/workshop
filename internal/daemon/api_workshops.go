@@ -28,6 +28,7 @@ import (
 	"github.com/canonical/x-go/strutil"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
+	"gopkg.in/yaml.v3"
 
 	"github.com/canonical/workshop/internal/osutil"
 	"github.com/canonical/workshop/internal/overlord/conflict"
@@ -46,6 +47,9 @@ type actionOpts struct {
 	// Supported refresh options: "update", "restore".
 	RefreshOption string `json:"refresh-option"`
 	Verbose       bool   `json:"verbose"`
+	// Profiles to apply on launch or refresh, after the default profile. If
+	// unset, refresh keeps the profiles applied previously.
+	Profiles *[]string `json:"profiles"`
 }
 
 type changeConflictValue struct {
@@ -522,7 +526,7 @@ func launch(ctx context.Context, mgr *workshopstate.WorkshopManager, reqData *wo
 		return nil, nil, err
 	}
 
-	manifests, err := mgr.LaunchManifests(ctx, project, reqData.Names)
+	manifests, err := mgr.LaunchManifests(ctx, project, reqData.Names, profileList(reqData.Options.Profiles))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -539,6 +543,37 @@ func refreshOption(reqData *workshopReq) (conflict.RefreshOption, error) {
 	return conflict.ParseRefreshSetting(reqData.Options.RefreshOption)
 }
 
+// validateProfileOption checks that profiles are requested for a new launch
+// or refresh, and that their names are valid.
+func validateProfileOption(reqData *workshopReq, mode conflict.Mode) error {
+	if reqData.Action != "launch" && reqData.Action != "refresh" {
+		return fmt.Errorf(`cannot %s: "profiles" is only valid for launch and refresh actions`, reqData.Action)
+	}
+	if mode != conflict.ChangeTransactional && mode != conflict.ChangeWaitOnError {
+		return fmt.Errorf(`cannot %s: "profiles" is only applicable to "transactional" and "wait-on-error" modes; given: %q`, reqData.Action, mode)
+	}
+	if reqData.Options.RefreshOption != "" && reqData.Options.RefreshOption != "update" {
+		return fmt.Errorf(`cannot %s: "profiles" is only applicable to the "update" refresh option`, reqData.Action)
+	}
+	return validateProfileNames(*reqData.Options.Profiles)
+}
+
+func validateProfileNames(names []string) error {
+	for _, name := range names {
+		if err := workshop.ValidateProfileName(name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func profileList(profiles *[]string) []string {
+	if profiles == nil {
+		return nil
+	}
+	return *profiles
+}
+
 func refresh(ctx context.Context, mgr *workshopstate.WorkshopManager, reqData *workshopReq, pid string) (current, latest []workshopstate.Manifest, tasksets []*state.TaskSet, err error) {
 	refreshOption, err := refreshOption(reqData)
 	if err != nil {
@@ -550,7 +585,7 @@ func refresh(ctx context.Context, mgr *workshopstate.WorkshopManager, reqData *w
 		return nil, nil, nil, err
 	}
 
-	current, latest, err = mgr.RefreshManifests(ctx, project, reqData.Names, refreshOption)
+	current, latest, err = mgr.RefreshManifests(ctx, project, reqData.Names, refreshOption, reqData.Options.Profiles)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -620,6 +655,12 @@ func v1PostProjectWorkshop(c *Command, r *http.Request, _ *userState) Response {
 
 	if reqData.Options.RefreshOption != "" && (mode != conflict.ChangeTransactional && mode != conflict.ChangeWaitOnError) {
 		return statusBadRequest(`cannot %s: "refresh-option" is only applicable to "transactional" and "wait-on-error" modes; given: %q`, reqData.Action, mode)
+	}
+
+	if reqData.Options.Profiles != nil {
+		if err := validateProfileOption(&reqData, mode); err != nil {
+			return statusBadRequest("%w", err)
+		}
 	}
 
 	user, ok := r.Context().Value(workshop.ContextUser).(string)
@@ -785,4 +826,58 @@ func v1GetProjectWorkshopActions(c *Command, r *http.Request, _ *userState) Resp
 	}
 
 	return SyncResponse(compat, http.StatusOK)
+}
+
+// v1GetProjectWorkshopPlan returns the definition that launching or
+// refreshing a workshop would use, after applying profiles. It doesn't change
+// anything. The "profiles" parameter is a comma-separated list; if absent, a
+// refresh keeps the profiles applied previously.
+func v1GetProjectWorkshopPlan(c *Command, r *http.Request, _ *userState) Response {
+	projectId := muxVars(r)["id"]
+	name := muxVars(r)["name"]
+
+	if projectId == "" {
+		return statusBadRequest("project-id required")
+	}
+
+	if name == "" {
+		return statusBadRequest("workshop name required")
+	}
+
+	query := r.URL.Query()
+	action := query.Get("action")
+	if action != "launch" && action != "refresh" {
+		return statusBadRequest(`cannot plan: "action" must be "launch" or "refresh"`)
+	}
+
+	var profiles *[]string
+	if values, ok := query["profiles"]; ok {
+		names := strutil.MultiCommaSeparatedList(values)
+		if err := validateProfileNames(names); err != nil {
+			return statusBadRequest("cannot plan %s of %q: %w", action, name, err)
+		}
+		profiles = &names
+	}
+
+	st := c.d.overlord.State()
+	st.Lock()
+	defer st.Unlock()
+
+	wrkmgr := c.d.overlord.WorkshopManager()
+	project, err := wrkmgr.Project(r.Context(), projectId)
+	if err != nil {
+		return statusNotFound("%w", err)
+	}
+
+	file, err := wrkmgr.PlanWorkshop(r.Context(), project, name, action == "refresh", profiles)
+	if err != nil {
+		return statusBadRequest("cannot plan %s of %q: %w", action, name, err)
+	}
+
+	text, err := yaml.Marshal(file)
+	if err != nil {
+		return statusInternalError("%w", err)
+	}
+
+	return SyncResponse(string(text), http.StatusOK)
 }

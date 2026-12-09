@@ -237,7 +237,7 @@ func (s *manifestSuite) TestLaunchOK(c *check.C) {
 	sdks := []workshop.SdkRecord{{Name: "test", Channel: "latest/edge"}}
 	s.createWFile(c, "test-2", "ubuntu@24.04", sdks)
 
-	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2"})
+	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2"}, nil)
 	c.Assert(err, check.IsNil)
 
 	c.Assert(manifests, check.HasLen, 2)
@@ -295,7 +295,7 @@ func (s *manifestSuite) TestRefreshOK(c *check.C) {
 	defer s.backend.SetFormatRevision(sdk.R(2))()
 
 	// Retrieve manifests.
-	current, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1", "test-2"}, conflict.RefreshUpdate)
+	current, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1", "test-2"}, conflict.RefreshUpdate, nil)
 	c.Assert(err, check.IsNil)
 
 	c.Assert(current, check.HasLen, 2)
@@ -366,7 +366,7 @@ func (s *manifestSuite) TestRefreshRestoreOK(c *check.C) {
 	c.Assert(err, check.IsNil)
 
 	// Retrieve manifests.
-	current, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshRestore)
+	current, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshRestore, nil)
 	c.Assert(err, check.IsNil)
 
 	c.Assert(current, check.HasLen, 1)
@@ -382,6 +382,131 @@ func (s *manifestSuite) TestRefreshRestoreOK(c *check.C) {
 	c.Check(current[0].Sdks, check.DeepEquals, []sdk.Setup{oldSdk.Setup})
 }
 
+func (s *manifestSuite) writeProfile(c *check.C, name, content string) string {
+	path := workshop.ProfilePath(workshop.UserDataRootDir(s.user.HomeDir, nil), name)
+	c.Assert(os.MkdirAll(filepath.Dir(path), 0755), check.IsNil)
+	c.Assert(os.WriteFile(path, []byte(content), 0644), check.IsNil)
+	return path
+}
+
+func sdkNames(setups []sdk.Setup) []string {
+	names := make([]string, 0, len(setups))
+	for _, setup := range setups {
+		names = append(names, setup.Name)
+	}
+	return names
+}
+
+func (s *manifestSuite) TestLaunchAppliesProfiles(c *check.C) {
+	s.state.Lock()
+	defer s.state.Unlock()
+
+	s.createWFile(c, "test-1", "ubuntu@24.04", []workshop.SdkRecord{{Name: "test"}})
+	s.writeProfile(c, "default", "sdks:\n  - name: uv\n")
+	s.writeProfile(c, "rusty", "sdks:\n  - name: rust\n  - name: test\n")
+
+	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, []string{"rusty"})
+	c.Assert(err, check.IsNil)
+	c.Assert(manifests, check.HasLen, 1)
+	c.Check(manifests[0].File.Profiles, check.DeepEquals, []string{"default", "rusty"})
+	c.Check(sdkNames(manifests[0].Sdks), check.DeepEquals, []string{"system", "uv", "rust", "test"})
+
+	s.writeProfile(c, "conflict", "sdks:\n  - name: test\n    channel: latest/edge\n")
+	_, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, []string{"conflict"})
+	c.Check(err, check.ErrorMatches, `cannot launch "test-1": cannot apply profiles: profile "conflict" requires SDK "test/latest/edge", but workshop "test-1" requires "test/latest/stable"`)
+}
+
+func (s *manifestSuite) TestRefreshKeepsProfiles(c *check.C) {
+	s.state.Lock()
+	defer s.state.Unlock()
+
+	s.createWFile(c, "test-1", "ubuntu@24.04", []workshop.SdkRecord{{Name: "test"}})
+	defaultPath := s.writeProfile(c, "default", "sdks:\n  - name: uv\n")
+	rustyPath := s.writeProfile(c, "rusty", "sdks:\n  - name: rust\n")
+
+	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, []string{"rusty"})
+	c.Assert(err, check.IsNil)
+	snapshot := workshop.BaseOnly(sdk.R(1), "ubuntu@24.04", workshop.RuntimeLXDContainer, "fakeimage123")
+	c.Assert(s.backend.LaunchOrRebuildWorkshop(s.ctx, manifests[0].File, snapshot), check.IsNil)
+	wp, err := s.backend.Workshop(s.ctx, "test-1")
+	c.Assert(err, check.IsNil)
+	wp.Running = true
+
+	// Profiles applied at launch are kept.
+	_, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate, nil)
+	c.Assert(err, check.IsNil)
+	c.Check(latest[0].File.Profiles, check.DeepEquals, []string{"default", "rusty"})
+	c.Check(sdkNames(latest[0].Sdks), check.DeepEquals, []string{"system", "uv", "rust", "test"})
+
+	// Requested profiles replace those applied previously.
+	_, latest, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate, &[]string{})
+	c.Assert(err, check.IsNil)
+	c.Check(latest[0].File.Profiles, check.DeepEquals, []string{"default"})
+	c.Check(sdkNames(latest[0].Sdks), check.DeepEquals, []string{"system", "uv", "test"})
+
+	// The default profile is only applied while it exists.
+	c.Assert(os.Remove(defaultPath), check.IsNil)
+	_, latest, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate, nil)
+	c.Assert(err, check.IsNil)
+	c.Check(latest[0].File.Profiles, check.DeepEquals, []string{"rusty"})
+	c.Check(sdkNames(latest[0].Sdks), check.DeepEquals, []string{"system", "rust", "test"})
+
+	// Missing profiles applied previously are reported with a hint.
+	c.Assert(os.Remove(rustyPath), check.IsNil)
+	_, _, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate, nil)
+	c.Check(err, check.ErrorMatches, `cannot refresh "test-1": profile "rusty" not found at ".*/rusty.yaml"; use "--profile" to change the profiles applied to the workshop`)
+}
+
+func (s *manifestSuite) TestRefreshDetectsConcurrentProfileChanges(c *check.C) {
+	s.state.Lock()
+	defer s.state.Unlock()
+
+	s.createWFile(c, "test-1", "ubuntu@24.04", []workshop.SdkRecord{{Name: "test"}})
+	s.writeProfile(c, "rusty", "sdks:\n  - name: rust\n")
+
+	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, []string{"rusty"})
+	c.Assert(err, check.IsNil)
+	snapshot := workshop.BaseOnly(sdk.R(1), "ubuntu@24.04", workshop.RuntimeLXDContainer, "fakeimage123")
+	c.Assert(s.backend.LaunchOrRebuildWorkshop(s.ctx, manifests[0].File, snapshot), check.IsNil)
+	wp, err := s.backend.Workshop(s.ctx, "test-1")
+	c.Assert(err, check.IsNil)
+	wp.Running = true
+
+	// Another refresh removes the profiles while the state is unlocked.
+	restore := s.store.SetResolveCallback(func(ctx context.Context, req transport.ResolveRequest) (transport.ResolveResponse, error) {
+		wp.File.Profiles = nil
+		return sdk.FakeResolve(storeSdks)(ctx, req)
+	})
+	defer restore()
+
+	_, _, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate, nil)
+	c.Check(err, check.ErrorMatches, `cannot refresh "test-1": profiles changed by another refresh`)
+}
+
+func (s *manifestSuite) TestPlanWorkshop(c *check.C) {
+	s.state.Lock()
+	defer s.state.Unlock()
+
+	s.createWFile(c, "test-1", "ubuntu@24.04", []workshop.SdkRecord{{Name: "test"}})
+	s.writeProfile(c, "rusty", "sdks:\n  - name: rust\n")
+
+	file, err := s.manager.PlanWorkshop(s.ctx, s.project, "test-1", false, &[]string{"rusty"})
+	c.Assert(err, check.IsNil)
+	c.Check(file, check.DeepEquals, &workshop.File{
+		Name:     "test-1",
+		Profiles: []string{"rusty"},
+		Base:     "ubuntu@24.04",
+		Sdks:     []workshop.SdkRecord{{Name: "rust"}, {Name: "test"}},
+	})
+	c.Check(s.store.ResolveCalls, check.HasLen, 0)
+
+	_, err = s.manager.PlanWorkshop(s.ctx, s.project, "test-1", true, nil)
+	c.Check(err, check.ErrorMatches, `workshop not launched`)
+
+	_, err = s.manager.PlanWorkshop(s.ctx, s.project, "test-1", false, &[]string{"missing"})
+	c.Check(err, check.ErrorMatches, `profile "missing" not found at ".*/profiles/missing.yaml"`)
+}
+
 func (s *manifestSuite) TestLaunchRequiresStatusOff(c *check.C) {
 	s.state.Lock()
 	defer s.state.Unlock()
@@ -390,7 +515,7 @@ func (s *manifestSuite) TestLaunchRequiresStatusOff(c *check.C) {
 	s.launchWorkshopWithSDKs(c, "test-2", "ubuntu@24.04", nil)
 	s.createWFile(c, "test-3", "ubuntu@24.04", nil)
 
-	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2", "test-3"})
+	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2", "test-3"}, nil)
 	c.Assert(err, check.ErrorMatches, `cannot launch "test-2": workshop exists`)
 }
 
@@ -408,7 +533,7 @@ func (s *manifestSuite) TestLaunchAvoidsConflicts(c *check.C) {
 	setWorkshopProject("test-2", s.project, task)
 	chg.AddTask(task)
 
-	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2", "test-3"})
+	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2", "test-3"}, nil)
 	c.Assert(err, check.ErrorMatches, `cannot launch "test-2": other changes in progress: workshop "test-2" has "launch" change in progress`)
 }
 
@@ -420,10 +545,10 @@ func (s *manifestSuite) TestRefreshRequiresWorkshopExistence(c *check.C) {
 	s.createWFile(c, "test-2", "ubuntu@24.04", nil)
 	s.launchWorkshopWithSDKs(c, "test-3", "ubuntu@24.04", nil)
 
-	_, _, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1", "test-2", "test-3"}, conflict.RefreshUpdate)
+	_, _, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1", "test-2", "test-3"}, conflict.RefreshUpdate, nil)
 	c.Assert(err, check.ErrorMatches, `cannot refresh "test-2": workshop not launched`)
 
-	_, _, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1", "test-2", "test-3"}, conflict.RefreshRestore)
+	_, _, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1", "test-2", "test-3"}, conflict.RefreshRestore, nil)
 	c.Assert(err, check.ErrorMatches, `cannot refresh "test-2": workshop not launched`)
 }
 
@@ -437,10 +562,10 @@ func (s *manifestSuite) TestRefreshRequiresStatusReady(c *check.C) {
 	c.Assert(err, check.IsNil)
 	s.launchWorkshopWithSDKs(c, "test-3", "ubuntu@24.04", nil)
 
-	_, _, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1", "test-2", "test-3"}, conflict.RefreshUpdate)
+	_, _, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1", "test-2", "test-3"}, conflict.RefreshUpdate, nil)
 	c.Assert(err, check.ErrorMatches, `cannot refresh "test-2": not running`)
 
-	_, _, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1", "test-2", "test-3"}, conflict.RefreshRestore)
+	_, _, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1", "test-2", "test-3"}, conflict.RefreshRestore, nil)
 	c.Assert(err, check.ErrorMatches, `cannot refresh "test-2": not running`)
 }
 
@@ -455,7 +580,7 @@ func (s *manifestSuite) TestRefreshRequiresSameRuntime(c *check.C) {
 	c.Assert(f.Close(), check.IsNil)
 	c.Assert(err, check.IsNil)
 
-	_, _, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test"}, conflict.RefreshUpdate)
+	_, _, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test"}, conflict.RefreshUpdate, nil)
 	c.Check(err, check.ErrorMatches, `cannot refresh "test": runtime changed from "lxd-container" to "lxd-vm"`)
 }
 
@@ -467,7 +592,7 @@ func (s *manifestSuite) TestRestoreRequiresCurrentFormat(c *check.C) {
 
 	defer s.backend.SetFormatRevision(sdk.R(2))()
 
-	_, _, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshRestore)
+	_, _, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshRestore, nil)
 	c.Assert(err, check.ErrorMatches, `cannot refresh "test-1": workshop created using incompatible Workshop version`)
 }
 
@@ -494,12 +619,12 @@ func (s *manifestSuite) TestRefreshManifestsWaitingReturnsChangeConflict(c *chec
 		Workshop:   "test-1",
 	}
 
-	_, _, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate)
+	_, _, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate, nil)
 	var updateErr healthstate.ChangeInProgressError
 	c.Assert(errors.As(err, &updateErr), check.Equals, true)
 	c.Check(updateErr, check.DeepEquals, expected)
 
-	_, _, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshRestore)
+	_, _, err = s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshRestore, nil)
 	var restoreErr healthstate.ChangeInProgressError
 	c.Assert(errors.As(err, &restoreErr), check.Equals, true)
 	c.Check(restoreErr, check.DeepEquals, expected)
@@ -509,7 +634,7 @@ func (s *manifestSuite) TestLaunchRequiresFile(c *check.C) {
 	s.state.Lock()
 	defer s.state.Unlock()
 
-	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"nonexistent"})
+	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"nonexistent"}, nil)
 	path := workshop.Filepath(s.project.Path, "nonexistent")
 	message := fmt.Sprintf(`cannot launch "nonexistent": workshop definition %q not found`, path)
 	c.Assert(err, check.ErrorMatches, message)
@@ -526,7 +651,7 @@ func (s *manifestSuite) TestLaunchRequiresBase(c *check.C) {
 	}, &s.backend.GetBaseCallback)
 	defer restoreBase()
 
-	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.ErrorMatches, `cannot launch "test-1": contrived error`)
 }
 
@@ -537,7 +662,7 @@ func (s *manifestSuite) TestLaunchMissingStoreSdk(c *check.C) {
 	sdks := []workshop.SdkRecord{{Name: "nonexistent", Channel: "latest/edge"}}
 	s.createWFile(c, "test-1", "ubuntu@24.04", sdks)
 
-	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.ErrorMatches, `cannot launch "test-1": "nonexistent" SDK: Package not found`)
 }
 
@@ -551,7 +676,7 @@ func (s *manifestSuite) TestLaunchMissingStoreSdks(c *check.C) {
 	}
 	s.createWFile(c, "test-1", "ubuntu@24.04", sdks)
 
-	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.ErrorMatches, `cannot launch "test-1": multiple SDK Store errors:
 - "nonexistent1" SDK: Package not found
 - "nonexistent2" SDK: Package not found`)
@@ -571,7 +696,7 @@ func (s *manifestSuite) TestLaunchValidRequest(c *check.C) {
 	}
 	s.createWFile(c, "test-1", "ubuntu@24.04", sdks)
 
-	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.IsNil)
 
 	c.Assert(manifests, check.HasLen, 1)
@@ -634,7 +759,7 @@ func (s *manifestSuite) TestLaunchMissingTrySdkDir(c *check.C) {
 	sdks := []workshop.SdkRecord{{Name: "nonexistent", Source: sdk.TrySource}}
 	s.createWFile(c, "test-1", "ubuntu@24.04", sdks)
 
-	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.ErrorMatches, `cannot launch "test-1": "try-nonexistent" SDK not found: open .*/try/nonexistent: no such file or directory`)
 }
 
@@ -690,7 +815,7 @@ base: ubuntu@26.04
 	s.createWFile(c, "test-1", "ubuntu@24.04", sdks)
 
 	// Check arch- and base-specific SDK is picked first.
-	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.IsNil)
 	c.Assert(manifests, check.HasLen, 1)
 	c.Assert(manifests[0].Sdks, check.HasLen, 2)
@@ -699,7 +824,7 @@ base: ubuntu@26.04
 	// Check base-specific SDK is picked if there isn't a closer match.
 	arch.SetArchitecture("mock32")
 
-	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.IsNil)
 	c.Assert(manifests, check.HasLen, 1)
 	c.Assert(manifests[0].Sdks, check.HasLen, 2)
@@ -708,7 +833,7 @@ base: ubuntu@26.04
 	// Check generic SDK is picked if there isn't a closer match.
 	s.createWFile(c, "test-1", "ubuntu@22.04", sdks)
 
-	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.IsNil)
 	c.Assert(manifests, check.HasLen, 1)
 	c.Assert(manifests[0].Sdks, check.HasLen, 2)
@@ -717,7 +842,7 @@ base: ubuntu@26.04
 	// Check arch-specific SDK is picked if there isn't a closer match.
 	arch.SetArchitecture("mock64")
 
-	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.IsNil)
 	c.Assert(manifests, check.HasLen, 1)
 	c.Assert(manifests[0].Sdks, check.HasLen, 2)
@@ -729,7 +854,7 @@ base: ubuntu@26.04
 	err = os.RemoveAll(filepath.Join(trySdkDir, "test_mock64_ubuntu@24.04.sdk"))
 	c.Assert(err, check.IsNil)
 
-	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.IsNil)
 	c.Assert(manifests, check.HasLen, 1)
 	c.Assert(manifests[0].Sdks, check.HasLen, 2)
@@ -743,7 +868,7 @@ base: ubuntu@26.04
 	err = os.RemoveAll(filepath.Join(trySdkDir, "test_all.sdk"))
 	c.Assert(err, check.IsNil)
 
-	_, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	_, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.ErrorMatches, `cannot launch "test-1": "try-test" SDK not found: openat .*/test_mock64_ubuntu@24\.04\.sdk: no such file or directory`)
 }
 
@@ -767,10 +892,10 @@ func (s *manifestSuite) TestLaunchMissingTryMetadata(c *check.C) {
 	sdks2 := []workshop.SdkRecord{{Name: "test2", Source: sdk.TrySource}}
 	s.createWFile(c, "test-2", "ubuntu@24.04", sdks2)
 
-	_, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	_, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.ErrorMatches, `cannot launch "test-1": invalid "try-test" SDK: openat .*/test_all\.sdk\.yaml: no such file or directory`)
 
-	_, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-2"})
+	_, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-2"}, nil)
 	c.Assert(err, check.ErrorMatches, `cannot launch "test-2": invalid "try-test2" SDK: openat .*/test2_all\.sdk\.sha3-384: no such file or directory`)
 }
 
@@ -785,7 +910,7 @@ base: ubuntu@24.04
 	sdks := []workshop.SdkRecord{{Name: "test", Source: sdk.TrySource}}
 	s.createWFile(c, "test-1", "ubuntu@24.04", sdks)
 
-	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.ErrorMatches, `cannot launch "test-1": SDK must be named "test" \(now: "foo"\)`)
 }
 
@@ -827,7 +952,7 @@ func (s *manifestSuite) TestLaunchImportsTrySdks(c *check.C) {
 	s.createWFile(c, "test-2", "ubuntu@24.04", sdks)
 
 	// Check launch creates both volumes at revision x1.
-	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2"})
+	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2"}, nil)
 	c.Assert(err, check.IsNil)
 	c.Assert(manifests, check.HasLen, 2)
 	c.Check(manifests[0].Sdks[1:], check.DeepEquals, []sdk.Setup{volume.Setup})
@@ -843,7 +968,7 @@ func (s *manifestSuite) TestLaunchImportsTrySdks(c *check.C) {
 	volume_r2.Sha3_384 = s.mockTrySdk(c, volume_r2.Name, "test_all.sdk", volume_r2.SdkYAML)
 
 	// Check launch creates a test SDK volume at revision x2.
-	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2"})
+	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2"}, nil)
 	c.Assert(err, check.IsNil)
 	c.Assert(manifests, check.HasLen, 2)
 	c.Check(manifests[0].Sdks[1:], check.DeepEquals, []sdk.Setup{volume_r2.Setup})
@@ -859,7 +984,7 @@ func (s *manifestSuite) TestLaunchImportsTrySdks(c *check.C) {
 	volume2_r2.Sha3_384 = s.mockTrySdk(c, volume2_r2.Name, "test2_all.sdk", volume2_r2.SdkYAML)
 
 	// Check launch creates a test2 SDK volume at revision x2.
-	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2"})
+	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2"}, nil)
 	c.Assert(err, check.IsNil)
 	c.Assert(manifests, check.HasLen, 2)
 	c.Check(manifests[0].Sdks[1:], check.DeepEquals, []sdk.Setup{volume_r2.Setup})
@@ -872,7 +997,7 @@ func (s *manifestSuite) TestLaunchImportsTrySdks(c *check.C) {
 	s.mockTrySdk(c, volume.Name, "test_all.sdk", volume.SdkYAML)
 
 	// Check launch reuses the initial test SDK volume.
-	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2"})
+	manifests, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1", "test-2"}, nil)
 	c.Assert(err, check.IsNil)
 	c.Assert(manifests, check.HasLen, 2)
 	c.Check(manifests[0].Sdks[1:], check.DeepEquals, []sdk.Setup{volume.Setup})
@@ -889,7 +1014,7 @@ func (s *manifestSuite) TestLaunchMissingProjectSdk(c *check.C) {
 	sdks := []workshop.SdkRecord{{Name: "nonexistent", Source: sdk.ProjectSource}}
 	s.createWFile(c, "test-1", "ubuntu@24.04", sdks)
 
-	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.ErrorMatches, `cannot launch "test-1": stat .*/\.workshop/nonexistent: no such file or directory`)
 }
 
@@ -911,7 +1036,7 @@ func (s *manifestSuite) TestRefreshKeepsInstalledProjectSdk(c *check.C) {
 	for i, sdkYaml := range sdkYamls {
 		s.mockProjectSdk(c, "test", sdkYaml)
 
-		_, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate)
+		_, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate, nil)
 		c.Assert(err, check.IsNil)
 
 		c.Assert(latest, check.HasLen, 1)
@@ -932,7 +1057,7 @@ func (s *manifestSuite) TestRefreshKeepsInstalledProjectSdk(c *check.C) {
 	// Create revision x4.
 	s.mockProjectSdk(c, "test", "name: test\nplugs: null\nslots: null\n")
 
-	current, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate)
+	current, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate, nil)
 	c.Assert(err, check.IsNil)
 
 	c.Assert(current, check.HasLen, 1)
@@ -978,7 +1103,7 @@ architecture: mock32
 	sdks := []workshop.SdkRecord{{Name: "test", Source: sdk.ProjectSource}}
 	s.createWFile(c, "test-1", "ubuntu@24.04", sdks)
 
-	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.ErrorMatches, `cannot launch "test-1": "test" SDK has "mock32" architecture; required: "mock64" or "all"`)
 }
 
@@ -994,7 +1119,7 @@ ssh-agent:
 	sdks := []workshop.SdkRecord{{Name: "test", Source: sdk.ProjectSource}}
 	s.createWFile(c, "test-1", "ubuntu@24.04", sdks)
 
-	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	_, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	unknown, ok := errors.AsType[*yamlutil.UnknownFieldsError](err)
 	c.Assert(ok, check.Equals, true)
 	c.Check(unknown.Fields, check.DeepEquals, []yamlutil.UnknownField{{
@@ -1012,7 +1137,7 @@ func (s *manifestSuite) TestRefreshDetectsSketchSdk(c *check.C) {
 
 	s.mockSketchSdk(c, "test-1", "name: sketch\n")
 
-	current, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate)
+	current, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate, nil)
 	c.Assert(err, check.IsNil)
 
 	c.Assert(current, check.HasLen, 1)
@@ -1046,7 +1171,7 @@ func (s *manifestSuite) TestLaunchRemovesSketchSdk(c *check.C) {
 	c.Check(sketchdir, testutil.FilePresent)
 	c.Check(stashdir, testutil.FilePresent)
 
-	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"})
+	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"test-1"}, nil)
 	c.Assert(err, check.IsNil)
 
 	c.Assert(manifests, check.HasLen, 1)
@@ -1068,7 +1193,7 @@ func (s *manifestSuite) TestRefreshRespectsExplicitSketchSdk(c *check.C) {
 	}}
 	s.launchWorkshopWithSDKs(c, "test-1", "ubuntu@24.04", sdks)
 
-	_, _, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate)
+	_, _, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate, nil)
 	c.Check(err, check.ErrorMatches, `cannot refresh "test-1": "sketch" SDK not found, but appears in workshop definition`)
 }
 
@@ -1095,7 +1220,7 @@ func (s *manifestSuite) TestRefreshSortsSdks(c *check.C) {
 	s.mockTrySdk(c, "rocm", "rocm_all.sdk", "name: rocm\n")
 	s.mockSketchSdk(c, "test-1", "name: sketch\n")
 
-	_, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate)
+	_, latest, err := s.manager.RefreshManifests(s.ctx, s.project, []string{"test-1"}, conflict.RefreshUpdate, nil)
 	c.Assert(err, check.IsNil)
 	c.Assert(latest, check.HasLen, 1)
 
@@ -1135,11 +1260,11 @@ func (s *manifestSuite) TestLaunchRejectsUnavailableVMs(c *check.C) {
 	c.Assert(f.Close(), check.IsNil)
 	c.Assert(err, check.IsNil)
 
-	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"vm"})
+	manifests, err := s.manager.LaunchManifests(s.ctx, s.project, []string{"vm"}, nil)
 	c.Assert(err, check.IsNil)
 	c.Assert(manifests, check.HasLen, 1)
 
 	s.manager.SetVMsUnavailable(errors.New("no vsock"))
-	_, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"vm"})
+	_, err = s.manager.LaunchManifests(s.ctx, s.project, []string{"vm"}, nil)
 	c.Check(err, check.ErrorMatches, `cannot launch "vm": virtual machines are unavailable: no vsock`)
 }

@@ -267,7 +267,10 @@ func (r *Runtime) UnmarshalText(text []byte) error {
 }
 
 type File struct {
-	Name        string            `yaml:"name"`
+	Name string `yaml:"name"`
+	// Profiles lists the profiles applied to the workshop definition, in
+	// order. Only set in the definitions of launched workshops.
+	Profiles    []string          `yaml:"profiles,omitempty"`
 	Base        string            `yaml:"base"`
 	Runtime     Runtime           `yaml:"runtime,omitempty"`
 	CPUs        int               `yaml:"cpus,omitempty"`
@@ -371,25 +374,58 @@ func ValidateFile(file *File) error {
 }
 
 func readWorkshop(path string) (*File, error) {
-	var err error
-	var file File
+	file, _, err := readDefinition(path)
+	return file, err
+}
 
+// readDefinition reads a workshop definition and the set of its top-level
+// fields.
+func readDefinition(path string) (*File, map[string]bool, error) {
 	buf, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("workshop definition %q not found", path)
+			return nil, nil, fmt.Errorf("workshop definition %q not found", path)
 		}
-		return nil, err
-	}
-	if err = yaml.Unmarshal(buf, &file); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	if err := ValidateFile(&file); err != nil {
-		return nil, err
+	file, keys, err := parseDefinition(buf)
+	if err != nil {
+		return nil, nil, err
 	}
 
-	return &file, nil
+	if keys["profiles"] {
+		return nil, nil, errors.New(`"profiles" cannot be set in a workshop definition; use "--profile" instead`)
+	}
+
+	if err := ValidateFile(file); err != nil {
+		return nil, nil, err
+	}
+
+	return file, keys, nil
+}
+
+// parseDefinition parses a workshop definition or profile. It also returns
+// the set of top-level fields with non-null values, to tell unset fields
+// from those set to their zero values.
+func parseDefinition(buf []byte) (*File, map[string]bool, error) {
+	var file File
+	if err := yaml.Unmarshal(buf, &file); err != nil {
+		return nil, nil, err
+	}
+
+	var fields map[string]any
+	if err := yaml.Unmarshal(buf, &fields); err != nil {
+		return nil, nil, err
+	}
+	keys := make(map[string]bool, len(fields))
+	for key, value := range fields {
+		if value != nil {
+			keys[key] = true
+		}
+	}
+
+	return &file, keys, nil
 }
 
 func validateCPUs(cpus int) error {

@@ -914,6 +914,103 @@ func (s *apiSuite) TestGetWorkshopActions(c *check.C) {
 	})
 }
 
+func (s *apiSuite) writeProfile(c *check.C, name, content string) {
+	path := workshop.ProfilePath(workshop.UserDataRootDir(s.user.HomeDir, nil), name)
+	c.Assert(os.MkdirAll(filepath.Dir(path), 0755), check.IsNil)
+	c.Assert(os.WriteFile(path, []byte(content), 0644), check.IsNil)
+}
+
+func (s *apiSuite) TestGetWorkshopActionsFromProfiles(c *check.C) {
+	s.daemon(c)
+	s.d.Overlord().Loop()
+	defer s.d.Overlord().Stop()
+
+	s.launchWorkshop(c, "actions", actions)
+	s.writeProfile(c, "default", "actions:\n  lint: echo lint\n")
+
+	s.vars = map[string]string{"id": s.project.ProjectId, "name": "actions"}
+	req, err := s.createProjectsRequest("GET", "/v1/projects/"+s.project.ProjectId+"/workshops/actions/actions", nil)
+	c.Assert(err, check.IsNil)
+
+	rsp := v1GetProjectWorkshopActions(apiCmd("/v1/projects/{id}/workshops/{name}/actions"), req, nil).(*resp)
+	c.Assert(rsp.Status, check.Equals, http.StatusOK)
+	c.Check(rsp.Result, check.DeepEquals, map[string]Action{
+		"oneline":   {Script: "echo one line"},
+		"multiline": {Script: "echo two\necho lines\n"},
+		"lint":      {Script: "echo lint"},
+	})
+}
+
+func (s *apiSuite) TestGetWorkshopPlan(c *check.C) {
+	s.daemon(c)
+	s.d.Overlord().Loop()
+	defer s.d.Overlord().Stop()
+
+	s.createWFile(c, "plan", "name: plan\nbase: ubuntu@24.04\nsdks:\n  - name: go\n")
+	s.writeProfile(c, "default", "cpus: 2\n")
+	s.writeProfile(c, "node", "sdks:\n  - name: node\n    channel: 24/stable\n")
+
+	get := func(query string) *resp {
+		s.vars = map[string]string{"id": s.project.ProjectId, "name": "plan"}
+		req, err := s.createProjectsRequest("GET", "/v1/projects/"+s.project.ProjectId+"/workshops/plan/plan?"+query, nil)
+		c.Assert(err, check.IsNil)
+		return v1GetProjectWorkshopPlan(apiCmd("/v1/projects/{id}/workshops/{name}/plan"), req, nil).(*resp)
+	}
+
+	rsp := get("action=launch&profiles=node")
+	c.Assert(rsp.Status, check.Equals, http.StatusOK, check.Commentf("%v", rsp.Result))
+	c.Check(rsp.Result, check.Equals, `name: plan
+profiles:
+    - default
+    - node
+base: ubuntu@24.04
+cpus: 2
+sdks:
+    - name: node
+      channel: 24/stable
+    - name: go
+`)
+
+	rsp = get("action=launch")
+	c.Assert(rsp.Status, check.Equals, http.StatusOK)
+	c.Check(rsp.Result, check.Equals, "name: plan\nprofiles:\n    - default\nbase: ubuntu@24.04\ncpus: 2\nsdks:\n    - name: go\n")
+
+	for query, message := range map[string]string{
+		"action=remove":              `cannot plan: "action" must be "launch" or "refresh"`,
+		"action=launch&profiles=../": `cannot plan launch of "plan": invalid profile name "../": .*`,
+		"action=launch&profiles=go":  `cannot plan launch of "plan": profile "go" not found at .*`,
+		"action=refresh":             `cannot plan refresh of "plan": workshop not launched`,
+	} {
+		rsp = get(query)
+		c.Check(rsp.Status, check.Equals, http.StatusBadRequest, check.Commentf(query))
+		c.Check(rsp.Result.(*errorResult).Message, check.Matches, message, check.Commentf(query))
+	}
+}
+
+func (s *apiSuite) TestValidateProfilesOption(c *check.C) {
+	s.daemon(c)
+	s.d.Overlord().Loop()
+	defer s.d.Overlord().Stop()
+
+	s.vars = map[string]string{"id": s.project.ProjectId}
+
+	for options, message := range map[string]string{
+		`"action":"start","options":{"profiles":["go"]}`:                                      `cannot start: "profiles" is only valid for launch and refresh actions`,
+		`"action":"launch","options":{"mode":"continue","profiles":["go"]}`:                   `cannot launch: "profiles" is only applicable to "transactional" and "wait-on-error" modes; given: "continue"`,
+		`"action":"refresh","options":{"refresh-option":"restore","profiles":[]}`:             `cannot refresh: "profiles" is only applicable to the "update" refresh option`,
+		`"action":"launch","options":{"profiles":["Go"]}`:                                     `invalid profile name "Go": .*`,
+		`"action":"refresh","options":{"refresh-option":"update","profiles":["missing-one"]}`: `cannot refresh "basic": profile "missing-one" not found at .*`,
+	} {
+		body := strings.NewReader(`{"names":["basic"],` + options + `}`)
+		req, err := s.createProjectsRequest("POST", "/v1/projects/"+s.project.ProjectId+"/workshops", body)
+		c.Assert(err, check.IsNil)
+
+		rsp := v1PostProjectWorkshop(apiCmd("/v1/projects/{id}/workshops"), req, nil).(*resp)
+		c.Check(rsp.Status, check.Equals, http.StatusBadRequest, check.Commentf(options))
+		c.Check(rsp.Result.(*errorResult).Message, check.Matches, message, check.Commentf(options))
+	}
+}
+
 type expectedResp struct {
 	Type      ResponseType
 	Status    int

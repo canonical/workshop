@@ -1,0 +1,57 @@
+summary: Test 'How to use profiles' to ensure profiles are applied at launch and refresh
+restore: |
+  . "$TESTSLIB"/utils.sh
+  workshop_exec remove || true
+  rm -rf /home/ubuntu/.local/share/workshop/profiles
+execute: |
+  . "$TESTSLIB"/utils.sh
+  profiles=/home/ubuntu/.local/share/workshop/profiles
+
+  echo "Check a profile can be created only once"
+  workshop_exec create-profile --sdks test-sdk-basic-2 toolkit | MATCH "profile created at $profiles/toolkit.yaml$"
+  ! workshop_exec create-profile toolkit > error.log || false
+  MATCH 'already exists' < error.log
+
+  echo "Check the plan applies the profiles in order without launching the workshop"
+  printf 'actions:\n  hello: echo hello from a profile\n' | sudo -u ubuntu tee "$profiles/greet.yaml"
+  workshop_exec launch --profile toolkit,greet --plan > plan.yaml
+  yq '.profiles | join(",")' plan.yaml | MATCH '^toolkit,greet$'
+  yq '.sdks[0].name' plan.yaml | MATCH '^test-sdk-basic-2$'
+  workshop_exec list | MATCH '^ws-profiles[[:space:]]+Off[[:space:]]+-$'
+
+  echo "Check missing profiles are reported"
+  ! workshop_exec launch --profile missing > error.log || false
+  MATCH 'profile "missing" not found' < error.log
+
+  echo "Check conflicting profiles are reported"
+  echo 'base: ubuntu@24.04' | sudo -u ubuntu tee "$profiles/noble.yaml"
+  ! workshop_exec launch --profile noble > error.log || false
+  MATCH 'profile "noble" sets "base" to "ubuntu@24.04", but workshop "ws-profiles" sets it to "ubuntu@22.04"' < error.log
+  workshop_exec list | MATCH '^ws-profiles[[:space:]]+Off[[:space:]]+-$'
+
+  echo "Check the workshop is launched with the profiles"
+  workshop_exec launch --profile toolkit,greet
+  workshop_exec info | yq '.sdks | has("test-sdk-basic-2")' | MATCH '^true$'
+  workshop_exec run -- hello | MATCH '^hello from a profile$'
+
+  echo "Check refresh keeps the profiles of the workshop"
+  workshop_exec refresh | MATCH 'no updates available for "ws-profiles"'
+  workshop_exec refresh --plan | yq '.profiles | join(",")' | MATCH '^toolkit,greet$'
+
+  echo "Check missing profiles applied previously are reported"
+  mv "$profiles/greet.yaml" "$profiles/greet.bak"
+  ! workshop_exec refresh > error.log || false
+  MATCH 'profile "greet" not found at .*; use "--profile" to change the profiles applied to the workshop' < error.log
+  mv "$profiles/greet.bak" "$profiles/greet.yaml"
+
+  echo "Check the default profile is applied implicitly"
+  echo 'cpus: 2' | sudo -u ubuntu tee "$profiles/default.yaml"
+  workshop_exec refresh --plan > plan.yaml
+  yq '.profiles | join(",")' plan.yaml | MATCH '^default,toolkit,greet$'
+  yq '.cpus' plan.yaml | MATCH '^2$'
+  rm "$profiles/default.yaml"
+
+  echo "Check refresh can remove the profiles of the workshop"
+  workshop_exec refresh --profile=
+  workshop_exec info | yq '.sdks | has("test-sdk-basic-2")' | MATCH '^false$'
+  workshop_exec refresh --plan | yq '.profiles' | MATCH '^null$'

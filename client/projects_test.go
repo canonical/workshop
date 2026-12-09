@@ -51,7 +51,7 @@ func (cs *clientSuite) TestClientProject(c *check.C) {
 func (cs *clientSuite) TestClientLaunch(c *check.C) {
 	cs.rsp = `{"type": "async", "status-code": 202, "change": "24"}`
 
-	id, err := cs.cli.Launch("42ws42ws", []string{"ws"}, "transactional", true)
+	id, err := cs.cli.Launch("42ws42ws", []string{"ws"}, "transactional", true, nil)
 
 	c.Check(cs.req.Method, check.Equals, "POST")
 	c.Assert(id, check.Equals, "24")
@@ -66,7 +66,7 @@ func (cs *clientSuite) TestClientLaunch(c *check.C) {
 func (cs *clientSuite) TestClientRefresh(c *check.C) {
 	cs.rsp = `{"type": "async", "status-code": 202, "change": "24"}`
 
-	id, err := cs.cli.Refresh("42ws42ws", []string{"ws"}, "transactional", "update", false)
+	id, err := cs.cli.Refresh("42ws42ws", []string{"ws"}, "transactional", "update", false, nil)
 
 	c.Check(cs.req.Method, check.Equals, "POST")
 	c.Assert(id, check.Equals, "24")
@@ -76,6 +76,26 @@ func (cs *clientSuite) TestClientRefresh(c *check.C) {
 	c.Assert(err, check.IsNil)
 
 	c.Assert(string(body), check.Matches, `{"names":\["ws"\],"action":"refresh","options":{"mode":"transactional","refresh-option":"update"}}\n`)
+}
+
+func (cs *clientSuite) TestClientWorkshopPlan(c *check.C) {
+	for _, test := range []struct {
+		profiles *[]string
+		query    string
+	}{
+		{nil, "action=refresh"},
+		{&[]string{}, "action=refresh&profiles="},
+		{&[]string{"a", "b"}, "action=refresh&profiles=a%2Cb"},
+	} {
+		cs.rsp = `{"type": "sync", "result": "name: ws\n"}`
+
+		plan, err := cs.cli.WorkshopPlan("42ws42ws", "ws", "refresh", test.profiles)
+		c.Assert(err, check.IsNil)
+		c.Check(plan, check.Equals, "name: ws\n")
+		c.Check(cs.req.Method, check.Equals, "GET")
+		c.Check(cs.req.URL.Path, check.Equals, "/v1/projects/42ws42ws/workshops/ws/plan")
+		c.Check(cs.req.URL.RawQuery, check.Equals, test.query)
+	}
 }
 
 func (cs *clientSuite) TestClientRestore(c *check.C) {

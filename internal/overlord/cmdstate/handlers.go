@@ -375,7 +375,7 @@ func (m *CommandManager) doInstallAction(task *state.Task, tomb *tomb.Tomb) erro
 	args := *argsOld
 
 	name := args.Command[0]
-	file, err := prj.Workshop(w)
+	file, err := workshop.LatestWorkshop(ctx, m.backend, *prj, w)
 	if err != nil {
 		return err
 	}

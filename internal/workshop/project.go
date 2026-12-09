@@ -59,33 +59,40 @@ func (p *Project) Exists() bool {
 }
 
 func (w *Project) Workshop(workshop string) (*File, error) {
+	file, _, err := w.workshop(workshop)
+	return file, err
+}
+
+// workshop reads the named workshop definition and the set of its top-level
+// fields.
+func (w *Project) workshop(workshop string) (*File, map[string]bool, error) {
 	path, err := w.maybeSingleWorkshop()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if path != "" {
-		file, err := readWorkshop(path)
+		file, keys, err := readDefinition(path)
 		if err != nil {
-			return nil, fmt.Errorf("invalid file %q: %w", path, err)
+			return nil, nil, fmt.Errorf("invalid file %q: %w", path, err)
 		}
 		if file.Name != workshop {
-			return nil, fmt.Errorf("workshop %q not found (only found %q)",
+			return nil, nil, fmt.Errorf("workshop %q not found (only found %q)",
 				workshop, file.Name)
 		}
-		return file, nil
+		return file, keys, nil
 	}
 
 	path = Filepath(w.Path, workshop)
-	file, err := readWorkshop(path)
+	file, keys, err := readDefinition(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if file.Name != workshop {
-		return nil, fmt.Errorf("%q workshop file must be named %q (now: %q)",
+		return nil, nil, fmt.Errorf("%q workshop file must be named %q (now: %q)",
 			file.Name, filename(file.Name), filepath.Base(path))
 	}
-	return file, nil
+	return file, keys, nil
 }
 
 func (w *Project) ReadWorkshops() (map[string]string, error) {

@@ -491,6 +491,13 @@ func setSlotsFromSdkFile(f *File, sdk *Info) error {
 	return nil
 }
 
+// NormalizePlugOrSlot returns the interface, label, and normalized attributes
+// of a plug or slot definition, so that equivalent definitions such as
+// "foo:" and "foo: {interface: foo}" can be compared.
+func NormalizePlugOrSlot(plugOrSlot, name string, data any) (iface, label string, attrs map[string]any, err error) {
+	return convertToSlotOrPlugData(plugOrSlot, name, data)
+}
+
 func convertToSlotOrPlugData(plugOrSlot, name string, data any) (iface, label string, attrs map[string]any, err error) {
 	iface = name
 	switch data := data.(type) {

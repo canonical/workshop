@@ -31,6 +31,8 @@ type CmdRefresh struct {
 	WaitOnError bool
 	Continue    bool
 	Abort       bool
+	Plan        bool
+	Profiles    *[]string
 }
 
 func (c *CmdRefresh) Command() *cobra.Command {
@@ -56,6 +58,15 @@ If multiple workshops are listed and an error occurs,
 the operation is aborted and reverted for all of them.
 Also, if you change the workshop definition while fixing the error,
 you must abort the operation and restart from scratch.
+
+The "--profile" option replaces the profiles applied to the workshops,
+in the order listed; "--profile=" removes them. Otherwise, the workshops
+keep the profiles they were launched or last refreshed with. The profile
+named "default" is always applied first, if it exists. To create
+a profile, use "workshop create-profile".
+
+The "--plan" option prints the workshop definitions that would be used
+after applying profiles, without refreshing the workshops.
 
 Notes:
 
@@ -83,7 +94,13 @@ $ workshop refresh --abort
 
 After refresh paused on error and the workshop was fixed,
 continue the operation:
-$ workshop refresh --continue`,
+$ workshop refresh --continue
+
+Refresh the "dev" workshop, replacing its profiles with "go":
+$ workshop refresh --profile=go dev
+
+Print the "dev" workshop definition after applying its profiles:
+$ workshop refresh --plan dev`,
 		RunE:              c.Run,
 		ValidArgsFunction: c.root.completeWorkshopNames([]string{"Ready", "Waiting"}),
 	}
@@ -103,7 +120,16 @@ $ workshop refresh --continue`,
 	cmd.PersistentFlags().BoolVar(&c.verbose, "verbose",
 		false,
 		"Combine stdout and stderr output from hooks.")
-	cmd.MarkFlagsMutuallyExclusive("abort", "continue", "wait-on-error")
+	cmd.PersistentFlags().Var(profilesFlag{&c.Profiles}, "profile",
+		`Comma-separated list of profiles to apply after the "default" profile.`)
+	cmd.PersistentFlags().BoolVar(&c.Plan, "plan",
+		false,
+		"Print the workshop definitions after applying profiles, without refreshing.")
+
+	cmd.MarkFlagsMutuallyExclusive("abort", "continue", "wait-on-error", "plan")
+	cmd.MarkFlagsMutuallyExclusive("plan", "no-wait")
+	cmd.MarkFlagsMutuallyExclusive("profile", "abort")
+	cmd.MarkFlagsMutuallyExclusive("profile", "continue")
 
 	return cmd
 }
@@ -134,7 +160,7 @@ func (c *CmdRefresh) RunRefresh(cli *client.Client, project *client.Project, av 
 		option = "update"
 	}
 
-	changeId, err := cli.Refresh(project.Id, av, mode, option, c.verbose)
+	changeId, err := cli.Refresh(project.Id, av, mode, option, c.verbose, c.Profiles)
 	if err != nil {
 		return nil, err
 	}
@@ -170,6 +196,10 @@ func (c *CmdRefresh) Run(cmd *cobra.Command, av []string) error {
 			return err
 		}
 		av = []string{name}
+	}
+
+	if c.Plan {
+		return printPlans(cli, project.Id, av, "refresh", c.Profiles)
 	}
 
 	chg, err := c.RunRefresh(cli, project, av)

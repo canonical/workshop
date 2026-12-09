@@ -206,15 +206,17 @@ func (w *WorkshopManager) ResolveWorkshopInstanceID(
 	return nil, nil
 }
 
-// Returns latest file for a workshop. The state must be locked, as listing
-// projects can update project metadata.
+// Returns latest file for a workshop, after applying the default profile and
+// the profiles selected when the workshop was launched or last refreshed. The
+// state must be locked, as listing projects can update project metadata.
 func (w *WorkshopManager) WorkshopFile(ctx context.Context, name, pId string) (*workshop.File, error) {
 	p, err := w.Project(ctx, pId)
 	if err != nil {
 		return nil, err
 	}
 
-	return p.Workshop(name)
+	ctx = context.WithValue(ctx, workshop.ContextProjectId, pId)
+	return workshop.LatestWorkshop(ctx, w.backend, p, name)
 }
 
 // Returns all workshop files for a project. The state must be locked, as

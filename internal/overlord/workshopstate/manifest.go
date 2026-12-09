@@ -65,55 +65,31 @@ func (m *Manifest) maybeRevision(sk string) sdk.Revision {
 	return m.Sdks[idx].Revision
 }
 
-// LaunchManifests reads the definitions of the given workshops and resolves
-// the latest base image and SDKs for each of them. This information is
-// bundled into the resulting manifests.
-func (w *WorkshopManager) LaunchManifests(ctx context.Context, project workshop.Project, names []string) ([]Manifest, error) {
-	username, ok := ctx.Value(workshop.ContextUser).(string)
-	if !ok {
-		return nil, fmt.Errorf("context key user not found")
-	}
-
-	usr, env, err := osutil.UserAndEnv(username)
+// LaunchManifests reads the definitions of the given workshops, applies the
+// default and the given profiles to them, and resolves the latest base image
+// and SDKs for each of them. This information is bundled into the resulting
+// manifests.
+func (w *WorkshopManager) LaunchManifests(ctx context.Context, project workshop.Project, names, profiles []string) ([]Manifest, error) {
+	a, err := w.newArtifactFinder(ctx, project)
 	if err != nil {
 		return nil, err
 	}
-	userDataDir := workshop.UserDataRootDir(usr.HomeDir, env)
-
-	a := artifactFinder{
-		WorkshopManager: w,
-		user:            usr,
-		userDataDir:     userDataDir,
-		project:         project,
-	}
-	_, manifests, err := a.launchOrRefreshManifests(ctx, names, false)
+	_, manifests, err := a.launchOrRefreshManifests(ctx, names, false, &profiles)
 	return manifests, err
 }
 
 // RefreshManifests reconstructs the manifests that were used to create the
 // given workshops. For --restore, these manifests are also used to refresh the
 // workshops. Otherwise it resolves a new manifest similar to LaunchManifests.
-func (w *WorkshopManager) RefreshManifests(ctx context.Context, project workshop.Project, names []string, option conflict.RefreshOption) (current, latest []Manifest, err error) {
+// If profiles is nil, the workshops keep the profiles applied previously.
+func (w *WorkshopManager) RefreshManifests(ctx context.Context, project workshop.Project, names []string, option conflict.RefreshOption, profiles *[]string) (current, latest []Manifest, err error) {
 	switch option {
 	case conflict.RefreshUpdate:
-		username, ok := ctx.Value(workshop.ContextUser).(string)
-		if !ok {
-			return nil, nil, fmt.Errorf("context key user not found")
-		}
-
-		usr, env, err := osutil.UserAndEnv(username)
+		a, err := w.newArtifactFinder(ctx, project)
 		if err != nil {
 			return nil, nil, err
 		}
-		userDataDir := workshop.UserDataRootDir(usr.HomeDir, env)
-
-		a := artifactFinder{
-			WorkshopManager: w,
-			user:            usr,
-			userDataDir:     userDataDir,
-			project:         project,
-		}
-		return a.launchOrRefreshManifests(ctx, names, true)
+		return a.launchOrRefreshManifests(ctx, names, true, profiles)
 	case conflict.RefreshRestore:
 		format := w.backend.FormatRevision()
 
@@ -217,15 +193,96 @@ type artifactFinder struct {
 	sdkVolumes  []workshop.SdkVolume
 }
 
+func (w *WorkshopManager) newArtifactFinder(ctx context.Context, project workshop.Project) (*artifactFinder, error) {
+	username, ok := ctx.Value(workshop.ContextUser).(string)
+	if !ok {
+		return nil, fmt.Errorf("context key user not found")
+	}
+
+	usr, env, err := osutil.UserAndEnv(username)
+	if err != nil {
+		return nil, err
+	}
+
+	return &artifactFinder{
+		WorkshopManager: w,
+		user:            usr,
+		userDataDir:     workshop.UserDataRootDir(usr.HomeDir, env),
+		project:         project,
+	}, nil
+}
+
+// PlanWorkshop returns the definition that launching or refreshing the given
+// workshop would use, after applying profiles, without changing anything.
+// If profiles is nil, a refresh keeps the profiles applied previously.
+// The state must be locked.
+func (w *WorkshopManager) PlanWorkshop(ctx context.Context, project workshop.Project, name string, refresh bool, profiles *[]string) (*workshop.File, error) {
+	a, err := w.newArtifactFinder(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+
+	if refresh {
+		if _, err := w.Workshop(ctx, name, project.ProjectId); err != nil {
+			return nil, err
+		}
+	}
+
+	selected, err := a.selectProfiles(ctx, name, refresh, profiles)
+	if err != nil {
+		return nil, err
+	}
+	return a.composeWorkshop(name, selected, refresh && profiles == nil)
+}
+
+// selectProfiles returns the profiles selected for the given workshop, apart
+// from the default profile. The state must be locked.
+func (a *artifactFinder) selectProfiles(ctx context.Context, name string, refresh bool, profiles *[]string) ([]string, error) {
+	if !refresh || profiles != nil {
+		return workshop.SelectProfiles(nil, profiles), nil
+	}
+
+	wp, err := a.Workshop(ctx, name, a.project.ProjectId)
+	if errors.Is(err, workshop.ErrWorkshopNotLaunched) {
+		// Refreshing fails later, after checking the workshop definition.
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return workshop.SelectProfiles(wp.File.Profiles, nil), nil
+}
+
+// composeWorkshop reads the given workshop definition from the project and
+// applies the default and the selected profiles to it. If kept is true, the
+// profiles were selected at a previous launch or refresh.
+func (a *artifactFinder) composeWorkshop(name string, selected []string, kept bool) (*workshop.File, error) {
+	file, err := a.project.WorkshopWithProfiles(a.user, a.userDataDir, name, selected)
+	if _, ok := errors.AsType[*workshop.ProfileNotFoundError](err); ok && kept {
+		return nil, fmt.Errorf(`%w; use "--profile" to change the profiles applied to the workshop`, err)
+	}
+	return file, err
+}
+
 // launchOrRefreshManifests constructs new manifests for the given workshops.
 // If refresh is true it also reconstructs manifests from existing workshops.
 // TODO: query the Store asynchronously, so we can move the launch/refresh
 // specific part out of the middle of this function but still share most of the
 // code between launch and refresh.
-func (a *artifactFinder) launchOrRefreshManifests(ctx context.Context, names []string, refresh bool) (current, latest []Manifest, err error) {
+func (a *artifactFinder) launchOrRefreshManifests(ctx context.Context, names []string, refresh bool, profiles *[]string) (current, latest []Manifest, err error) {
 	action := "launch"
 	if refresh {
 		action = "refresh"
+	}
+
+	// Profiles selected previously are recorded in existing workshops, which
+	// requires the state to be locked.
+	selected := make([][]string, 0, len(names))
+	for _, name := range names {
+		s, err := a.selectProfiles(ctx, name, refresh, profiles)
+		if err != nil {
+			return nil, nil, fmt.Errorf("cannot %s %q: %w", action, name, err)
+		}
+		selected = append(selected, s)
 	}
 
 	sto := sdk.StoreService(a.state)
@@ -249,8 +306,8 @@ func (a *artifactFinder) launchOrRefreshManifests(ctx context.Context, names []s
 	images := make([]workshop.BaseImage, 0, len(names))
 	storeSdks := make([][]sdk.Setup, 0, len(names))
 
-	for _, name := range names {
-		file, err := a.project.Workshop(name)
+	for i, name := range names {
+		file, err := a.composeWorkshop(name, selected[i], refresh && profiles == nil)
 		if err != nil {
 			return nil, nil, fmt.Errorf("cannot %s %q: %w", action, name, err)
 		}
@@ -303,6 +360,12 @@ func (a *artifactFinder) launchOrRefreshManifests(ctx context.Context, names []s
 					return nil, nil, fmt.Errorf("cannot %s %q: %w", action, name, err)
 				}
 				return nil, nil, fmt.Errorf("cannot %s %q: runtime changed from %q to %q", action, name, r1, r2)
+			}
+
+			// Another refresh may have changed the profiles applied to the
+			// workshop meanwhile; keeping those selected before would undo it.
+			if profiles == nil && !slices.Equal(workshop.SelectProfiles(cur.File.Profiles, nil), selected[i]) {
+				return nil, nil, fmt.Errorf("cannot %s %q: profiles changed by another refresh", action, name)
 			}
 
 			current = append(current, *cur)

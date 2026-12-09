@@ -314,6 +314,12 @@ func hasUpdates(current, latest Manifest) bool {
 		return true
 	}
 
+	// Record the profiles selected for the workshop, even if applying them
+	// changes nothing else.
+	if !slices.Equal(current.File.Profiles, latest.File.Profiles) {
+		return true
+	}
+
 	for _, sk := range finalSnapshot.Sdks {
 		a := sdkAdditions(current.File.Sdks, sk.Name)
 		b := sdkAdditions(latest.File.Sdks, sk.Name)
