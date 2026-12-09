@@ -39,6 +39,9 @@ and also has a number of global flags:
 .. include:: workshop-connections.rst
 
 
+.. include:: workshop-create-profile.rst
+
+
 .. include:: workshop-disconnect.rst
 
 

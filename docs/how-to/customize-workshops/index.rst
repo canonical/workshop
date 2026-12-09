@@ -1,7 +1,7 @@
 .. meta::
    :description: How-to guides on daily usage of workshops, including adding
                  actions, mounts, ports, host devices, projects, multiple
-                 workshops, and virtual machines within the
+                 workshops, profiles, and virtual machines within the
                  Workshop ecosystem.
 
 How to use workshops
@@ -10,7 +10,7 @@ How to use workshops
 Day-to-day |ws_markup| usage covers recurring customization scenarios:
 adding actions, adding mounts, forwarding ports, using host devices,
 moving projects, running multiple workshops in parallel,
-and using virtual machines:
+using profiles, and using virtual machines:
 
 .. toctree::
    :maxdepth: 1
@@ -21,4 +21,5 @@ and using virtual machines:
    Move projects around <move-projects>
    Use host devices <use-host-devices>
    Use multiple workshops <use-multiple-workshops>
+   Use profiles <use-profiles>
    Use virtual machines <use-virtual-machines>

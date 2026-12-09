@@ -35,6 +35,15 @@ the operation is aborted and reverted for all of them.
 Also, if you change the workshop definition while fixing the error,
 you must abort the operation and restart from scratch.
 
+The "--profile" option replaces the profiles applied to the workshops,
+in the order listed; "--profile=" removes them. Otherwise, the workshops
+keep the profiles they were launched or last refreshed with. The profile
+named "default" is always applied first, if it exists. To create
+a profile, use "workshop create-profile".
+
+The "--plan" option prints the workshop definitions that would be used
+after applying profiles, without refreshing the workshops.
+
 Notes:
 
 - The workshop must be "Ready" to be refreshed. Throughout
@@ -78,6 +87,18 @@ continue the operation:
 
    $ workshop refresh --continue
 
+Refresh the "dev" workshop, replacing its profiles with "go":
+
+.. code-block:: console
+
+   $ workshop refresh --profile=go dev
+
+Print the "dev" workshop definition after applying its profiles:
+
+.. code-block:: console
+
+   $ workshop refresh --plan dev
+
 
 .. rubric:: Flags
 
@@ -92,6 +113,14 @@ continue the operation:
 --no-wait
 
    Return the change ID, don't wait for the operation to finish.
+
+--plan
+
+   Print the workshop definitions after applying profiles, without refreshing.
+
+--profile
+
+   Comma-separated list of profiles to apply after the "default" profile.
 
 --verbose
 

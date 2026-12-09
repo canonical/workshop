@@ -37,6 +37,15 @@ the operation is aborted and no workshops are constructed.
 Also, if you change the workshop definition while fixing the error,
 you must abort the operation and restart from scratch.
 
+The "--profile" option applies your profiles to the workshop definitions,
+in the order listed. The profile named "default" is always applied first,
+if it exists. Fields set by several definitions must agree; SDKs listed
+in profiles are installed before the SDKs in the workshop definition.
+To create a profile, use "workshop create-profile".
+
+The "--plan" option prints the workshop definitions that would be used
+after applying profiles, without launching the workshops.
+
 
 Notes:
 
@@ -60,6 +69,18 @@ The name is optional if the project has only one workshop:
 
    $ workshop launch
 
+Launch the "dev" workshop with the "my-toolkit" and "go" profiles:
+
+.. code-block:: console
+
+   $ workshop launch --profile=my-toolkit,go dev
+
+Print the "dev" workshop definition after applying the profiles:
+
+.. code-block:: console
+
+   $ workshop launch --profile=my-toolkit,go --plan dev
+
 
 .. rubric:: Flags
 
@@ -74,6 +95,14 @@ The name is optional if the project has only one workshop:
 --no-wait
 
    Return the change ID, don't wait for the operation to finish.
+
+--plan
+
+   Print the workshop definitions after applying profiles, without launching.
+
+--profile
+
+   Comma-separated list of profiles to apply after the "default" profile.
 
 --verbose
 

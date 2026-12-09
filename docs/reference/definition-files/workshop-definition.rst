@@ -113,6 +113,11 @@ Top-level fields
      - Named shell scripts available via :command:`workshop run`.
        See :ref:`ref_workshop_definition_action_entry`.
 
+At launch and refresh,
+|ws_markup| merges the definition with the profiles you apply;
+see :ref:`how_use_profiles`.
+The definition itself can't set a :samp:`profiles` field.
+
 
 Nested structures
 -----------------
@@ -297,7 +302,9 @@ Each entry in :samp:`actions` maps an action name to a shell script body:
 
 
 Actions are interpreted lazily:
-edits to :samp:`actions` are available immediately,
+edits to :samp:`actions`,
+including those in the profiles applied to the workshop,
+are available immediately,
 without :command:`workshop refresh`.
 
 
