@@ -120,6 +120,9 @@ func (c *CmdRoot) Command() *cobra.Command {
 	cmd.AddCommand((&CmdOkay{root: c}).Command())
 	cmd.AddCommand((&CmdSketch{root: c}).Command())
 	cmd.AddCommand((&CmdSketches{root: c}).Command())
+	cmd.AddCommand((&CmdProfiles{root: c}).Command())
+	cmd.AddCommand((&CmdCreateProfile{root: c}).Command())
+	cmd.AddCommand((&CmdRemoveProfile{root: c}).Command())
 
 	cmd.AddCommand((&CmdDocs{root: c}).Command())
 

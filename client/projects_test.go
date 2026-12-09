@@ -51,7 +51,7 @@ func (cs *clientSuite) TestClientProject(c *check.C) {
 func (cs *clientSuite) TestClientLaunch(c *check.C) {
 	cs.rsp = `{"type": "async", "status-code": 202, "change": "24"}`
 
-	id, err := cs.cli.Launch("42ws42ws", []string{"ws"}, "transactional", true)
+	id, err := cs.cli.Launch("42ws42ws", []string{"ws"}, "transactional", true, nil)
 
 	c.Check(cs.req.Method, check.Equals, "POST")
 	c.Assert(id, check.Equals, "24")
@@ -66,7 +66,7 @@ func (cs *clientSuite) TestClientLaunch(c *check.C) {
 func (cs *clientSuite) TestClientRefresh(c *check.C) {
 	cs.rsp = `{"type": "async", "status-code": 202, "change": "24"}`
 
-	id, err := cs.cli.Refresh("42ws42ws", []string{"ws"}, "transactional", "update", false)
+	id, err := cs.cli.Refresh("42ws42ws", []string{"ws"}, "transactional", "update", false, nil)
 
 	c.Check(cs.req.Method, check.Equals, "POST")
 	c.Assert(id, check.Equals, "24")

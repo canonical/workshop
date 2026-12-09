@@ -268,7 +268,7 @@ func (r *Runtime) UnmarshalText(text []byte) error {
 
 type File struct {
 	Name        string            `yaml:"name"`
-	Base        string            `yaml:"base"`
+	Base        string            `yaml:"base,omitempty"`
 	Runtime     Runtime           `yaml:"runtime,omitempty"`
 	CPUs        int               `yaml:"cpus,omitempty"`
 	Memory      string            `yaml:"memory,omitempty"`
@@ -276,13 +276,34 @@ type File struct {
 	Sdks        []SdkRecord       `yaml:"sdks,omitempty"`
 	Connections []Connection      `yaml:"connections,omitempty"`
 	Actions     map[string]Action `yaml:"actions,omitempty"`
+	// Profiles lists the profiles merged into this definition at launch or
+	// refresh. It is only set in the definition stored with a launched
+	// workshop; definitions and profiles on disk must not declare it.
+	Profiles []string `yaml:"profiles,omitempty"`
+
+	// runtimeSet tells an explicit "runtime: lxd-container" from an omitted
+	// runtime, which is needed to merge profiles.
+	runtimeSet bool
 }
 
 func (f *File) UnmarshalYAML(value *yaml.Node) error {
 	// Use distinct type to avoid infinite recursion.
 	type file File
 	err := yamlutil.UnmarshalStrict((*file)(f), value)
+	f.runtimeSet = hasKey(value, "runtime")
 	return yamlutil.AttachContext("workshop definition YAML", err)
+}
+
+func hasKey(node *yaml.Node, key string) bool {
+	if node.Kind != yaml.MappingNode {
+		return false
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == key {
+			return true
+		}
+	}
+	return false
 }
 
 func (a Action) String() string {
@@ -337,10 +358,23 @@ func ValidateFile(file *File) error {
 		return fmt.Errorf("workshop name %q too long", file.Name)
 	}
 
-	if !slices.Contains(SupportedBases, file.Base) {
-		return fmt.Errorf("base %q not supported", file.Base)
+	if err := validateBase(file.Base); err != nil {
+		return err
 	}
 
+	return validateCommon(file)
+}
+
+func validateBase(base string) error {
+	if !slices.Contains(SupportedBases, base) {
+		return fmt.Errorf("base %q not supported", base)
+	}
+	return nil
+}
+
+// validateCommon validates the fields shared by workshop definitions and
+// profiles, apart from the name and the base.
+func validateCommon(file *File) error {
 	if err := validateCPUs(file.CPUs); err != nil {
 		return err
 	}
@@ -370,7 +404,15 @@ func ValidateFile(file *File) error {
 	return nil
 }
 
+var errProfilesField = errors.New(`"profiles" is managed by Workshop and must not be set in a definition`)
+
 func readWorkshop(path string) (*File, error) {
+	return readWorkshopFile(path, true)
+}
+
+// readWorkshopFile reads a workshop definition. Without requireBase the base
+// may be left out for a profile to provide it.
+func readWorkshopFile(path string, requireBase bool) (*File, error) {
 	var err error
 	var file File
 
@@ -385,8 +427,25 @@ func readWorkshop(path string) (*File, error) {
 		return nil, err
 	}
 
-	if err := ValidateFile(&file); err != nil {
+	if len(file.Profiles) > 0 {
+		return nil, errProfilesField
+	}
+	if requireBase {
+		if err := ValidateFile(&file); err != nil {
+			return nil, err
+		}
+		return &file, nil
+	}
+	if file.Base != "" {
+		if err := validateBase(file.Base); err != nil {
+			return nil, err
+		}
+	}
+	if err := validateCommon(&file); err != nil {
 		return nil, err
+	}
+	if !workshopName.MatchString(file.Name) || len(file.Name) > MAX_WORKSHOP_NAME_LENGTH {
+		return nil, fmt.Errorf("invalid workshop name %q", file.Name)
 	}
 
 	return &file, nil

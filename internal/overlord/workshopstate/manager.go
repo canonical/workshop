@@ -46,6 +46,10 @@ type WorkshopManager struct {
 	firewallChecker func(string) string
 
 	vmsUnavailable error
+
+	// profileReads counts launches and refreshes that read profiles while
+	// the state is unlocked. Guarded by the state lock.
+	profileReads int
 }
 
 var (
@@ -214,7 +218,16 @@ func (w *WorkshopManager) WorkshopFile(ctx context.Context, name, pId string) (*
 		return nil, err
 	}
 
-	return p.Workshop(name)
+	username, ok := ctx.Value(workshop.ContextUser).(string)
+	if !ok {
+		return nil, fmt.Errorf("context key user not found")
+	}
+	store, err := workshop.NewProfileStore(username)
+	if err != nil {
+		return nil, err
+	}
+	pCtx := context.WithValue(ctx, workshop.ContextProjectId, pId)
+	return p.ReadDeployedWorkshop(pCtx, w.backend, store, name)
 }
 
 // Returns all workshop files for a project. The state must be locked, as

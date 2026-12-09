@@ -45,6 +45,11 @@ Notes:
 
 - To construct a newly defined workshop, use "workshop launch" instead.
 
+- Profiles are read again on every refresh. Without "--profile", a workshop
+  keeps the profiles it was launched with; with it, the listed profiles
+  replace them. If a profile is missing or invalid, nothing is changed.
+  Use "--plan" to show the merged definitions.
+
 .. rubric:: Examples
 
 Refresh the "nimble" and "jazzy" workshops in the current project directory:
@@ -78,6 +83,18 @@ continue the operation:
 
    $ workshop refresh --continue
 
+Refresh a workshop and switch it to different profiles:
+
+.. code-block:: console
+
+   $ workshop refresh --profile=go,tools nimble
+
+Show the merged definition without refreshing:
+
+.. code-block:: console
+
+   $ workshop refresh --plan nimble
+
 
 .. rubric:: Flags
 
@@ -92,6 +109,14 @@ continue the operation:
 --no-wait
 
    Return the change ID, don't wait for the operation to finish.
+
+--plan
+
+   Print the merged definitions without making any changes.
+
+--profile
+
+   Merge the named profiles into the definitions, in order; "default" always applies first.
 
 --verbose
 

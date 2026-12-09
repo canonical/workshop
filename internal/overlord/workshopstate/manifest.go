@@ -68,7 +68,9 @@ func (m *Manifest) maybeRevision(sk string) sdk.Revision {
 // LaunchManifests reads the definitions of the given workshops and resolves
 // the latest base image and SDKs for each of them. This information is
 // bundled into the resulting manifests.
-func (w *WorkshopManager) LaunchManifests(ctx context.Context, project workshop.Project, names []string) ([]Manifest, error) {
+//
+// The definitions are merged with the given profiles and the default profile.
+func (w *WorkshopManager) LaunchManifests(ctx context.Context, project workshop.Project, names []string, profiles []string) ([]Manifest, error) {
 	username, ok := ctx.Value(workshop.ContextUser).(string)
 	if !ok {
 		return nil, fmt.Errorf("context key user not found")
@@ -86,14 +88,16 @@ func (w *WorkshopManager) LaunchManifests(ctx context.Context, project workshop.
 		userDataDir:     userDataDir,
 		project:         project,
 	}
-	_, manifests, err := a.launchOrRefreshManifests(ctx, names, false)
+	_, manifests, err := a.launchOrRefreshManifests(ctx, names, profiles, false)
 	return manifests, err
 }
 
 // RefreshManifests reconstructs the manifests that were used to create the
 // given workshops. For --restore, these manifests are also used to refresh the
 // workshops. Otherwise it resolves a new manifest similar to LaunchManifests.
-func (w *WorkshopManager) RefreshManifests(ctx context.Context, project workshop.Project, names []string, option conflict.RefreshOption) (current, latest []Manifest, err error) {
+// Without profiles, each workshop is refreshed using the profiles it was
+// launched with.
+func (w *WorkshopManager) RefreshManifests(ctx context.Context, project workshop.Project, names []string, option conflict.RefreshOption, profiles []string) (current, latest []Manifest, err error) {
 	switch option {
 	case conflict.RefreshUpdate:
 		username, ok := ctx.Value(workshop.ContextUser).(string)
@@ -113,7 +117,7 @@ func (w *WorkshopManager) RefreshManifests(ctx context.Context, project workshop
 			userDataDir:     userDataDir,
 			project:         project,
 		}
-		return a.launchOrRefreshManifests(ctx, names, true)
+		return a.launchOrRefreshManifests(ctx, names, profiles, true)
 	case conflict.RefreshRestore:
 		format := w.backend.FormatRevision()
 
@@ -222,11 +226,14 @@ type artifactFinder struct {
 // TODO: query the Store asynchronously, so we can move the launch/refresh
 // specific part out of the middle of this function but still share most of the
 // code between launch and refresh.
-func (a *artifactFinder) launchOrRefreshManifests(ctx context.Context, names []string, refresh bool) (current, latest []Manifest, err error) {
+func (a *artifactFinder) launchOrRefreshManifests(ctx context.Context, names []string, profiles []string, refresh bool) (current, latest []Manifest, err error) {
 	action := "launch"
 	if refresh {
 		action = "refresh"
 	}
+
+	// Read the stored profiles while the state is locked.
+	requested := a.requestedProfiles(ctx, names, profiles, refresh)
 
 	sto := sdk.StoreService(a.state)
 
@@ -237,8 +244,12 @@ func (a *artifactFinder) launchOrRefreshManifests(ctx context.Context, names []s
 	// processed while we are getting the store info sorted.
 	// This code can be concurrent with other changes,
 	// so we avoid interacting with local SDKs.
+	a.profileReads++
 	a.state.Unlock()
-	rev.Add(a.state.Lock)
+	rev.Add(func() {
+		a.state.Lock()
+		a.profileReads--
+	})
 
 	systemMeta, err := system.SystemSdkMeta()
 	if err != nil {
@@ -249,8 +260,13 @@ func (a *artifactFinder) launchOrRefreshManifests(ctx context.Context, names []s
 	images := make([]workshop.BaseImage, 0, len(names))
 	storeSdks := make([][]sdk.Setup, 0, len(names))
 
+	store, err := workshop.ProfileStoreAt(a.userDataDir, a.user)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	for _, name := range names {
-		file, err := a.project.Workshop(name)
+		file, err := a.project.ReadWorkshop(store, name, requested[name])
 		if err != nil {
 			return nil, nil, fmt.Errorf("cannot %s %q: %w", action, name, err)
 		}
@@ -281,6 +297,7 @@ func (a *artifactFinder) launchOrRefreshManifests(ctx context.Context, names []s
 	}
 
 	a.state.Lock()
+	a.profileReads--
 	rev.Success()
 
 	current = make([]Manifest, 0, len(names))
@@ -322,6 +339,55 @@ func (a *artifactFinder) launchOrRefreshManifests(ctx context.Context, names []s
 	}
 
 	return current, latest, nil
+}
+
+// requestedProfiles returns the profiles to merge into each workshop. Unless
+// the caller lists profiles, a refreshed workshop keeps the profiles it was
+// launched with. The state must be locked.
+func (a *artifactFinder) requestedProfiles(ctx context.Context, names, profiles []string, refresh bool) map[string][]string {
+	requested := make(map[string][]string, len(names))
+	for _, name := range names {
+		requested[name] = profiles
+		if !refresh || profiles != nil {
+			continue
+		}
+		// A missing workshop is reported when the manifest is built.
+		if wp, err := a.Workshop(ctx, name, a.project.ProjectId); err == nil {
+			requested[name] = wp.File.Profiles
+		}
+	}
+	return requested
+}
+
+// PlanDefinitions returns the definitions that launch or refresh would use for
+// the given workshops, after merging them with profiles.
+func (w *WorkshopManager) PlanDefinitions(ctx context.Context, project workshop.Project, names []string, profiles []string, refresh bool) ([]*workshop.File, error) {
+	username, ok := ctx.Value(workshop.ContextUser).(string)
+	if !ok {
+		return nil, fmt.Errorf("context key user not found")
+	}
+	usr, env, err := osutil.UserAndEnv(username)
+	if err != nil {
+		return nil, err
+	}
+	userDataDir := workshop.UserDataRootDir(usr.HomeDir, env)
+	store, err := workshop.ProfileStoreAt(userDataDir, usr)
+	if err != nil {
+		return nil, err
+	}
+
+	a := artifactFinder{WorkshopManager: w, user: usr, userDataDir: userDataDir, project: project}
+	requested := a.requestedProfiles(ctx, names, profiles, refresh)
+
+	files := make([]*workshop.File, 0, len(names))
+	for _, name := range names {
+		file, err := project.ReadWorkshop(store, name, requested[name])
+		if err != nil {
+			return nil, fmt.Errorf("cannot plan %q: %w", name, err)
+		}
+		files = append(files, file)
+	}
+	return files, nil
 }
 
 func (w *WorkshopManager) checkNotLaunched(ctx context.Context, projectId, name string) error {

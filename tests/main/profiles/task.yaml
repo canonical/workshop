@@ -1,0 +1,98 @@
+summary: Check workshop profiles are merged on launch and refresh
+
+prepare: |
+  . "$TESTSLIB"/utils.sh
+  chown -R ubuntu:ubuntu .workshop
+restore: |
+  . "$TESTSLIB"/utils.sh
+  workshop_exec remove || true
+  rm -rf /home/ubuntu/.local/share/workshop/profiles
+execute: |
+  . "$TESTSLIB"/utils.sh
+
+  profile_dir=/home/ubuntu/.local/share/workshop/profiles
+
+  echo "Create, list and replace profiles"
+  workshop_exec profiles | MATCH 'No profiles found'
+  workshop_exec create-profile tools | MATCH '"tools" workshop profile created at .*/profiles/tools.yaml'
+  test -f "$profile_dir/tools.yaml"
+  workshop_exec create-profile tools | MATCH 'profile already exists'
+  workshop_exec create-profile --force tools
+  workshop_exec create-profile go
+  workshop_exec profiles | MATCH '^go$'
+  workshop_exec profiles | MATCH '^tools$'
+  workshop_exec create-profile ../escape | MATCH 'invalid'
+
+  echo "Define actions in the profiles"
+  cat > "$profile_dir/tools.yaml" <<EOF
+  name: tools
+  actions:
+    from-tools: echo hello-from-tools
+  EOF
+  cat > "$profile_dir/go.yaml" <<EOF
+  name: go
+  actions:
+    from-go: echo hello-from-go
+  EOF
+  cat > "$profile_dir/default.yaml" <<EOF
+  name: default
+  actions:
+    from-default: echo hello-from-default
+  EOF
+  chown ubuntu:ubuntu "$profile_dir"/*.yaml
+
+  echo "Plan shows the merged definition and changes nothing"
+  workshop_exec launch --plan --profile=tools,go dev | MATCH 'from-tools'
+  workshop_exec launch --plan --profile=tools,go dev | MATCH 'from-go'
+  workshop_exec launch --plan --profile=tools,go dev | MATCH 'from-default'
+  workshop_exec list | NOMATCH '^dev +Ready'
+
+  echo "Plan fails on unknown profiles and on conflicts"
+  workshop_exec launch --plan --profile=missing dev | MATCH 'profile not found'
+  cat > "$profile_dir/clash.yaml" <<EOF
+  name: clash
+  base: ubuntu@22.04
+  EOF
+  chown ubuntu:ubuntu "$profile_dir/clash.yaml"
+  workshop_exec launch --plan --profile=clash dev | MATCH 'conflict on "base"'
+  ! sudo -u ubuntu -- workshop launch --plan --profile=clash dev || false
+
+  echo "Launch with profiles"
+  workshop_exec launch --profile=tools,go dev
+  workshop_exec run -- from-tools | MATCH '^hello-from-tools$'
+  workshop_exec run -- from-go | MATCH '^hello-from-go$'
+  workshop_exec run -- from-default | MATCH '^hello-from-default$'
+
+  echo "Profiles in use cannot be removed"
+  workshop_exec remove-profile go | MATCH 'used by workshops: dev'
+  workshop_exec remove-profile default | MATCH 'used by workshops: dev'
+  test -f "$profile_dir/go.yaml"
+
+  echo "Refresh rereads the stored profiles"
+  cat > "$profile_dir/go.yaml" <<EOF
+  name: go
+  actions:
+    from-go: echo hello-again-from-go
+  EOF
+  chown ubuntu:ubuntu "$profile_dir/go.yaml"
+  workshop_exec refresh dev
+  workshop_exec run -- from-go | MATCH '^hello-again-from-go$'
+  workshop_exec run -- from-tools | MATCH '^hello-from-tools$'
+
+  echo "A missing profile fails the refresh without changes"
+  mv "$profile_dir/tools.yaml" "$profile_dir/tools.yaml.bak"
+  workshop_exec refresh dev | MATCH 'profile not found'
+  workshop_exec run -- from-tools | MATCH '^hello-from-tools$'
+  mv "$profile_dir/tools.yaml.bak" "$profile_dir/tools.yaml"
+
+  echo "Refresh with --profile replaces the stored list"
+  workshop_exec refresh --profile=go dev
+  workshop_exec remove-profile tools
+  test ! -f "$profile_dir/tools.yaml"
+
+  echo "Profiles can be removed once no workshop uses them"
+  workshop_exec remove dev
+  workshop_exec remove-profile go
+  workshop_exec remove-profile default
+  workshop_exec remove-profile clash
+  workshop_exec profiles | MATCH 'No profiles found'

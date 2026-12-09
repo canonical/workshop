@@ -46,6 +46,10 @@ Notes:
 
 - SDKs are installed in the order they are listed in the definition.
 
+- Profiles are merged into the definition without changing the definition
+  file. The "default" profile, if it exists, always applies first.
+  Conflicting values cause an error, and "--plan" shows the merged result.
+
 .. rubric:: Examples
 
 Launch the "nimble" and "jazzy" workshops in the current project directory:
@@ -59,6 +63,18 @@ The name is optional if the project has only one workshop:
 .. code-block:: console
 
    $ workshop launch
+
+Launch with profiles merged into the definition:
+
+.. code-block:: console
+
+   $ workshop launch --profile=go,tools nimble
+
+Show the merged definition without launching:
+
+.. code-block:: console
+
+   $ workshop launch --plan --profile=go nimble
 
 
 .. rubric:: Flags
@@ -74,6 +90,14 @@ The name is optional if the project has only one workshop:
 --no-wait
 
    Return the change ID, don't wait for the operation to finish.
+
+--plan
+
+   Print the merged definitions without making any changes.
+
+--profile
+
+   Merge the named profiles into the definitions, in order; "default" always applies first.
 
 --verbose
 

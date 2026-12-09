@@ -12,6 +12,7 @@ File:
   Disk: string
   Runtime: workshop.Runtime
   Sdks: '[]workshop.SdkRecord'
+  Profiles: '[]string'
   Actions:
   Connections:
 SdkRecord:

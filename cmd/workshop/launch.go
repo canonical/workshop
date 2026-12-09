@@ -31,6 +31,8 @@ type CmdLaunch struct {
 	WaitOnError bool
 	Continue    bool
 	Abort       bool
+	Profiles    []string
+	Plan        bool
 }
 
 func (c *CmdLaunch) Command() *cobra.Command {
@@ -67,13 +69,23 @@ Notes:
 - To update an existing workshop, use "workshop refresh" instead.
 
 - SDKs are installed in the order they are listed in the definition.
+
+- Profiles are merged into the definition without changing the definition
+  file. The "default" profile, if it exists, always applies first.
+  Conflicting values cause an error, and "--plan" shows the merged result.
 `,
 		Example: `
 Launch the "nimble" and "jazzy" workshops in the current project directory:
 $ workshop launch nimble jazzy
 
 The name is optional if the project has only one workshop:
-$ workshop launch`,
+$ workshop launch
+
+Launch with profiles merged into the definition:
+$ workshop launch --profile=go,tools nimble
+
+Show the merged definition without launching:
+$ workshop launch --plan --profile=go nimble`,
 		RunE:              c.Run,
 		ValidArgsFunction: c.complete,
 	}
@@ -94,7 +106,17 @@ $ workshop launch`,
 		false,
 		"Combine stdout and stderr output from hooks.")
 
+	cmd.PersistentFlags().StringSliceVar(&c.Profiles, "profile",
+		nil,
+		profileFlagHelp)
+	cmd.PersistentFlags().BoolVar(&c.Plan, "plan",
+		false,
+		planFlagHelp)
+
 	cmd.MarkFlagsMutuallyExclusive("abort", "continue", "wait-on-error")
+	cmd.MarkFlagsMutuallyExclusive("abort", "profile")
+	cmd.MarkFlagsMutuallyExclusive("continue", "profile")
+	cmd.MarkFlagsMutuallyExclusive("plan", "abort", "continue", "wait-on-error", "no-wait")
 
 	return cmd
 }
@@ -110,6 +132,8 @@ func (c *CmdLaunch) waitingChangeError() error {
 }
 
 func (c *CmdLaunch) Run(cmd *cobra.Command, av []string) error {
+	c.Profiles = profilesFromFlag(cmd, c.Profiles)
+
 	av = strutil.Deduplicate(av)
 
 	cli, err := c.root.client()
@@ -130,6 +154,10 @@ func (c *CmdLaunch) Run(cmd *cobra.Command, av []string) error {
 		av = []string{name}
 	}
 
+	if c.Plan {
+		return printPlan(cli, project, "launch", av, c.Profiles)
+	}
+
 	mode := "transactional"
 	if c.WaitOnError {
 		mode = "wait-on-error"
@@ -141,7 +169,7 @@ func (c *CmdLaunch) Run(cmd *cobra.Command, av []string) error {
 		mode = "abort"
 	}
 
-	changeId, err := cli.Launch(project.Id, av, mode, c.verbose)
+	changeId, err := cli.Launch(project.Id, av, mode, c.verbose, c.Profiles)
 
 	var conflictErr client.ChangeConflictError
 	switch {

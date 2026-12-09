@@ -310,6 +310,10 @@ func hasUpdates(current, latest Manifest) bool {
 		return true
 	}
 
+	if !slices.Equal(current.File.Profiles, latest.File.Profiles) {
+		return true
+	}
+
 	if current.File.CPUs != latest.File.CPUs || current.File.Memory != latest.File.Memory || current.File.Disk != latest.File.Disk {
 		return true
 	}

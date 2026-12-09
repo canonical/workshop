@@ -46,6 +46,8 @@ type actionOpts struct {
 	// Supported refresh options: "update", "restore".
 	RefreshOption string `json:"refresh-option"`
 	Verbose       bool   `json:"verbose"`
+	// Profiles are merged into the workshop definitions on launch and refresh.
+	Profiles []string `json:"profiles,omitempty"`
 }
 
 type changeConflictValue struct {
@@ -522,7 +524,7 @@ func launch(ctx context.Context, mgr *workshopstate.WorkshopManager, reqData *wo
 		return nil, nil, err
 	}
 
-	manifests, err := mgr.LaunchManifests(ctx, project, reqData.Names)
+	manifests, err := mgr.LaunchManifests(ctx, project, reqData.Names, reqData.Options.Profiles)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -550,7 +552,7 @@ func refresh(ctx context.Context, mgr *workshopstate.WorkshopManager, reqData *w
 		return nil, nil, nil, err
 	}
 
-	current, latest, err = mgr.RefreshManifests(ctx, project, reqData.Names, refreshOption)
+	current, latest, err = mgr.RefreshManifests(ctx, project, reqData.Names, refreshOption, reqData.Options.Profiles)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -622,6 +624,18 @@ func v1PostProjectWorkshop(c *Command, r *http.Request, _ *userState) Response {
 		return statusBadRequest(`cannot %s: "refresh-option" is only applicable to "transactional" and "wait-on-error" modes; given: %q`, reqData.Action, mode)
 	}
 
+	if reqData.Options.Profiles != nil {
+		if reqData.Action != "launch" && reqData.Action != "refresh" {
+			return statusBadRequest(`cannot %s: "profiles" is only valid for launch and refresh actions`, reqData.Action)
+		}
+		if mode.Resume() {
+			return statusBadRequest(`cannot %s: "profiles" cannot be used with mode %q`, reqData.Action, mode)
+		}
+		if reqData.Options.RefreshOption == "restore" {
+			return statusBadRequest(`cannot %s: "profiles" cannot be used with the "restore" refresh option`, reqData.Action)
+		}
+	}
+
 	user, ok := r.Context().Value(workshop.ContextUser).(string)
 	if !ok {
 		return statusBadRequest("cannot %s: user is not known", reqData.Action)
@@ -691,7 +705,7 @@ func v1PostProjectWorkshop(c *Command, r *http.Request, _ *userState) Response {
 	}
 	for age, manifests := range manifestsByAge {
 		for _, m := range manifests {
-			if age == handlersetup.NewWorkshop {
+			if age == handlersetup.NewWorkshop || age == handlersetup.OldWorkshop {
 				handlersetup.SetWorkshopFile(change, m.File, age)
 			}
 			change.Set(handlersetup.WorkshopFormatKey(m.File.Name, age), m.Format)

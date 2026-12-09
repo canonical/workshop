@@ -61,6 +61,11 @@ func (c Channel) String() string {
 	return c.Name
 }
 
+// IsRisk reports whether the name is a channel risk level, e.g. "stable".
+func IsRisk(name string) bool {
+	return slices.Contains(channelRisks, name)
+}
+
 func ParseChannel(channel string) (Channel, error) {
 	parts := strings.Split(channel, "/")
 	var risk, track, branch *string

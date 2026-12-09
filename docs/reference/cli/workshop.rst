@@ -39,6 +39,9 @@ and also has a number of global flags:
 .. include:: workshop-connections.rst
 
 
+.. include:: workshop-create-profile.rst
+
+
 .. include:: workshop-disconnect.rst
 
 
@@ -60,6 +63,9 @@ and also has a number of global flags:
 .. include:: workshop-okay.rst
 
 
+.. include:: workshop-profiles.rst
+
+
 .. include:: workshop-refresh.rst
 
 
@@ -67,6 +73,9 @@ and also has a number of global flags:
 
 
 .. include:: workshop-remove.rst
+
+
+.. include:: workshop-remove-profile.rst
 
 
 .. include:: workshop-restore.rst

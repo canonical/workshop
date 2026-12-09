@@ -30,6 +30,8 @@ type WorkshopActionOptions struct {
 	// Supported refresh options: "update", "restore".
 	RefreshOption string `json:"refresh-option,omitempty"`
 	Verbose       bool   `json:"verbose,omitzero"`
+	// Profiles are merged into the definitions on launch and refresh.
+	Profiles []string `json:"profiles,omitzero"`
 }
 
 type WorkshopActionSetup struct {
@@ -87,18 +89,19 @@ func (client *Client) doWorkshopAction(projectId string, action *WorkshopActionS
 	return client.doAsync("POST", "/v1/projects/"+projectId+"/workshops", nil, nil, &body)
 }
 
-func (client *Client) Launch(projectId string, names []string, mode string, verbose bool) (changeId string, err error) {
+func (client *Client) Launch(projectId string, names []string, mode string, verbose bool, profiles []string) (changeId string, err error) {
 	return client.doWorkshopAction(projectId, &WorkshopActionSetup{
 		Action: "launch",
 		Names:  names,
 		Options: &WorkshopActionOptions{
-			Mode:    mode,
-			Verbose: verbose,
+			Mode:     mode,
+			Verbose:  verbose,
+			Profiles: profiles,
 		},
 	})
 }
 
-func (client *Client) Refresh(projectId string, names []string, mode string, option string, verbose bool) (changeId string, err error) {
+func (client *Client) Refresh(projectId string, names []string, mode string, option string, verbose bool, profiles []string) (changeId string, err error) {
 	return client.doWorkshopAction(projectId, &WorkshopActionSetup{
 		Action: "refresh",
 		Names:  names,
@@ -106,6 +109,7 @@ func (client *Client) Refresh(projectId string, names []string, mode string, opt
 			Mode:          mode,
 			RefreshOption: option,
 			Verbose:       verbose,
+			Profiles:      profiles,
 		},
 	})
 }

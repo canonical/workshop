@@ -59,12 +59,16 @@ func (p *Project) Exists() bool {
 }
 
 func (w *Project) Workshop(workshop string) (*File, error) {
+	return w.workshop(workshop, true)
+}
+
+func (w *Project) workshop(workshop string, requireBase bool) (*File, error) {
 	path, err := w.maybeSingleWorkshop()
 	if err != nil {
 		return nil, err
 	}
 	if path != "" {
-		file, err := readWorkshop(path)
+		file, err := readWorkshopFile(path, requireBase)
 		if err != nil {
 			return nil, fmt.Errorf("invalid file %q: %w", path, err)
 		}
@@ -76,7 +80,7 @@ func (w *Project) Workshop(workshop string) (*File, error) {
 	}
 
 	path = Filepath(w.Path, workshop)
-	file, err := readWorkshop(path)
+	file, err := readWorkshopFile(path, requireBase)
 	if err != nil {
 		return nil, err
 	}

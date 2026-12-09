@@ -73,6 +73,22 @@ var api = []*Command{{
 	UserOK:  true,
 	GET:     v1GetProjectWorkshopActions,
 }, {
+	Path:    "/v1/projects/{id}/plan",
+	GuestOK: false,
+	UserOK:  true,
+	GET:     v1GetProjectPlan,
+}, {
+	Path:    "/v1/profiles",
+	GuestOK: false,
+	UserOK:  true,
+	GET:     v1GetProfiles,
+	POST:    v1PostProfiles,
+}, {
+	Path:    "/v1/profiles/{name}",
+	GuestOK: false,
+	UserOK:  true,
+	DELETE:  v1DeleteProfile,
+}, {
 	Path:    "/v1/connections",
 	GuestOK: false,
 	UserOK:  true,

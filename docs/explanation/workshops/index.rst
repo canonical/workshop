@@ -23,6 +23,7 @@ and mount inside the running containers:
    concepts
    projects
    multi-workshop-patterns
+   profiles
 
 
 Operations and tooling

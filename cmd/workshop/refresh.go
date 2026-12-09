@@ -31,6 +31,8 @@ type CmdRefresh struct {
 	WaitOnError bool
 	Continue    bool
 	Abort       bool
+	Profiles    []string
+	Plan        bool
 }
 
 func (c *CmdRefresh) Command() *cobra.Command {
@@ -67,6 +69,11 @@ Notes:
 
 - To construct a newly defined workshop, use "workshop launch" instead.
 
+- Profiles are read again on every refresh. Without "--profile", a workshop
+  keeps the profiles it was launched with; with it, the listed profiles
+  replace them. If a profile is missing or invalid, nothing is changed.
+  Use "--plan" to show the merged definitions.
+
 `,
 		Example: `
 Refresh the "nimble" and "jazzy" workshops in the current project directory:
@@ -83,7 +90,13 @@ $ workshop refresh --abort
 
 After refresh paused on error and the workshop was fixed,
 continue the operation:
-$ workshop refresh --continue`,
+$ workshop refresh --continue
+
+Refresh a workshop and switch it to different profiles:
+$ workshop refresh --profile=go,tools nimble
+
+Show the merged definition without refreshing:
+$ workshop refresh --plan nimble`,
 		RunE:              c.Run,
 		ValidArgsFunction: c.root.completeWorkshopNames([]string{"Ready", "Waiting"}),
 	}
@@ -103,7 +116,17 @@ $ workshop refresh --continue`,
 	cmd.PersistentFlags().BoolVar(&c.verbose, "verbose",
 		false,
 		"Combine stdout and stderr output from hooks.")
+	cmd.PersistentFlags().StringSliceVar(&c.Profiles, "profile",
+		nil,
+		profileFlagHelp)
+	cmd.PersistentFlags().BoolVar(&c.Plan, "plan",
+		false,
+		planFlagHelp)
+
 	cmd.MarkFlagsMutuallyExclusive("abort", "continue", "wait-on-error")
+	cmd.MarkFlagsMutuallyExclusive("abort", "profile")
+	cmd.MarkFlagsMutuallyExclusive("continue", "profile")
+	cmd.MarkFlagsMutuallyExclusive("plan", "abort", "continue", "wait-on-error", "no-wait")
 
 	return cmd
 }
@@ -134,7 +157,7 @@ func (c *CmdRefresh) RunRefresh(cli *client.Client, project *client.Project, av 
 		option = "update"
 	}
 
-	changeId, err := cli.Refresh(project.Id, av, mode, option, c.verbose)
+	changeId, err := cli.Refresh(project.Id, av, mode, option, c.verbose, c.Profiles)
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +176,8 @@ func (c *CmdRefresh) waitingChangeError() error {
 }
 
 func (c *CmdRefresh) Run(cmd *cobra.Command, av []string) error {
+	c.Profiles = profilesFromFlag(cmd, c.Profiles)
+
 	cli, err := c.root.client()
 	if err != nil {
 		return err
@@ -170,6 +195,10 @@ func (c *CmdRefresh) Run(cmd *cobra.Command, av []string) error {
 			return err
 		}
 		av = []string{name}
+	}
+
+	if c.Plan {
+		return printPlan(cli, project, "refresh", av, c.Profiles)
 	}
 
 	chg, err := c.RunRefresh(cli, project, av)

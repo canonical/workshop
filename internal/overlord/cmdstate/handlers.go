@@ -375,7 +375,11 @@ func (m *CommandManager) doInstallAction(task *state.Task, tomb *tomb.Tomb) erro
 	args := *argsOld
 
 	name := args.Command[0]
-	file, err := prj.Workshop(w)
+	store, err := workshop.NewProfileStore(user)
+	if err != nil {
+		return err
+	}
+	file, err := prj.ReadDeployedWorkshop(ctx, m.backend, store, w)
 	if err != nil {
 		return err
 	}
