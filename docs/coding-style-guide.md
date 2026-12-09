@@ -3,7 +3,7 @@
 
 .. meta::
    :description: Workshop Go coding style guide covering error handling, naming
-                 conventions, code structure, testing patterns, and architecture
+                 conventions, code structure, and architecture
                  principles derived from PR discussions and contribution standards.
 ```
 
@@ -14,6 +14,8 @@
 This style guide documents Go-specific coding conventions used in the Workshop project. It captures patterns from code review discussions in merged PRs and established project standards. These guidelines complement Canonical's general coding standards with Workshop-specific decisions.
 
 The guide is evidence-based, derived from actual PR discussions between maintainers during code reviews.
+
+Conventions for writing tests are in the [testing guidance](testing-guidance.md).
 
 ---
 
@@ -254,36 +256,6 @@ criteria := []string{...}    // Too generic; criteria for what?
 
 **Rationale**: Improves code clarity and communicates intent. Use names that describe what the variable represents, not what it enables.
 
-
----
-
-**Test constant naming**
-
-**Pattern**: Test constants should have sensible, descriptive names that reflect their purpose.
-
-**Good**:
-
-```go
-const (
-    testProjectID   = "test-project-123"
-    testWorkshopName = "dev-workshop"
-    fakeAPIResponse = `{"status": "ready"}`
-)
-```
-
-**Avoid**:
-
-```go
-const (
-    s1 = "test-project-123"
-    ws = "dev-workshop"
-)
-```
-
-**Rationale**: Improves test readability and maintainability. In tests, variable names can be more relaxed, but global, reusable test constants should still be descriptive.
-
-
----
 
 ## Code structure and organization
 
@@ -577,108 +549,6 @@ func filterByStatus[T any](items []T, status string) []T {
 
 **Rationale**: Simplifies code when type variation doesn't exist in practice.
 
-
----
-
-## Testing patterns
-
-**Test with JSON response mocking, not ad-hoc interfaces**
-
-**Pattern**: In command packages, test API interactions by mocking JSON HTTP responses, not by creating ad-hoc client interfaces.
-
-**Good**:
-
-```go
-// In cmd/workshop/connect_test.go
-func (s *connectSuite) TestConnect(c *check.C) {
-    s.RedirectClientToTestServer(func(w http.ResponseWriter, r *http.Request) {
-        json.NewEncoder(w).Encode(ConnectionsResponse{
-            Plugs: []Plug{{Name: "test"}},
-        })
-    })
-    
-    err := cmdConnect.Run(cmdConnect.Command(), []string{"test"})
-    c.Assert(err, check.IsNil)
-}
-```
-
-**Avoid**:
-
-```go
-// Creating ad-hoc interface in cmd package
-type Client interface {
-    Connections() ([]Connection, error)
-}
-
-func (c *CmdConnect) SetClient(cli Client) {
-    c.client = cli
-}
-```
-
-**Rationale**: Keeps interface definitions in appropriate packages (client library) and maintains architectural boundaries. Command packages should focus on CLI logic, not define their own client interfaces.
-
-
----
-
-**Use real test data, not faked data**
-
-**Pattern**: Tests should use realistic data structures that match actual API responses.
-
-**Good**:
-
-```go
-testWorkshop := Workshop{
-    Name:   "dev",
-    Base:   "ubuntu@22.04",
-    Status: "Ready",
-    SDKs: []SDK{
-        {Name: "go", Channel: "latest/stable"},
-    },
-}
-```
-
-**Avoid**:
-
-```go
-// Overly simplified fake data
-testWorkshop := Workshop{
-    Name: "test",
-}
-```
-
-**Rationale**: Real data catches edge cases and integration issues that simplified fakes miss.
-
-
----
-
-**Minimize duplication in test setup**
-
-**Pattern**: Extract common test setup into helper functions or shared constants, but allow some duplication for clarity when needed.
-
-**Good**:
-
-```go
-const readyWorkshopJSON = `{
-    "name": "dev",
-    "status": "Ready"
-}`
-
-func (s *testSuite) setupReadyWorkshop(c *check.C) Workshop {
-    return Workshop{Name: "dev", Status: "Ready"}
-}
-```
-
-**Avoid excessive coupling**:
-
-```go
-// Reusing status across unrelated tests
-const sharedStatus = "Ready" // Used for both success and error cases
-```
-
-**Rationale**: Balance between DRY and test clarity. Some duplication is acceptable in tests to keep them self-contained and understandable.
-
-
----
 
 ## Architecture and separation of concerns
 
@@ -1088,96 +958,6 @@ func newCmdConnect() *cobra.Command {
 
 **Rationale**: Keeps command initialization clean and functions testable.
 
-
----
-
-## Testing best practices
-
-**Integration test patterns**
-
-**Pattern**: Integration tests should test behavior, not internal implementation details.
-
-**Good**:
-
-```go
-func (s *IntegrationSuite) TestLaunchWorkshop(c *check.C) {
-    // Use c.Mkdir for automatic cleanup
-    tmpDir := c.Mkdir()
-    
-    // Test the behavior
-    err := s.cli.Launch("dev")
-    c.Assert(err, check.IsNil)
-    
-    // Verify observable outcome
-    workshops, err := s.cli.List()
-    c.Assert(err, check.IsNil)
-    c.Assert(workshops, check.HasLen, 1)
-    c.Assert(workshops[0].Name, check.Equals, "dev")
-}
-```
-
-**Avoid**:
-
-```go
-func (s *IntegrationSuite) TestLaunchWorkshop(c *check.C) {
-    // Accessing internal state
-    err := s.cli.Launch("dev")
-    c.Assert(s.cli.internal.state.workshops["dev"].created, check.Equals, true)
-}
-```
-
-**Best practices**:
-
-- Use `c.Mkdir` from gocheck to create temporary directories that are automatically cleaned up
-- Avoid relying on internal implementation details
-- Test the behavior and observable outcomes
-- Source documentation examples in tests to ensure documentation stays in sync with code
-
-**Rationale**: Tests focused on behavior are more maintainable and less brittle when implementation changes.
-
-
----
-
-**Unit test patterns**
-
-**Pattern**: Use gocheck for unit tests, parameterize for edge cases, and avoid unnecessary mocks.
-
-**Good**:
-
-```go
-func (s *ValidatorSuite) TestValidateName(c *check.C) {
-    tests := []struct {
-        name        string
-        input       string
-        expectedErr string
-    }{
-        {"valid name", "dev-workshop", ""},
-        {"empty name", "", "name cannot be empty"},
-        {"invalid chars", "dev@workshop", "invalid character"},
-    }
-    
-    for _, tt := range tests {
-        c.Logf("Testing: %s", tt.name)
-        err := validateName(tt.input)
-        if tt.expectedErr == "" {
-            c.Assert(err, check.IsNil)
-        } else {
-            c.Assert(err, check.ErrorMatches, tt.expectedErr)
-        }
-    }
-}
-```
-
-**Best practices**:
-- Use gocheck for unit tests
-- Parameterize tests to cover edge cases (different URL formats, empty inputs, boundary conditions)
-- Avoid unnecessary mocks; prefer real lightweight implementations or fakes where feasible
-- Use real test data that matches actual API responses
-
-**Rationale**: Parameterized tests improve coverage, real data catches edge cases, and minimal mocking keeps tests maintainable.
-
-
----
 
 ## Internal package guidelines
 
