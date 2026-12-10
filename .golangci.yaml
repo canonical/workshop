@@ -14,9 +14,35 @@ linters:
   disable:
     - errcheck
   enable:
+    - depguard
     - nilerr
     - unparam
   settings:
+    depguard:
+      rules:
+        provider_secret:
+          list-mode: strict
+          files:
+            - "**/provider/secret/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/canonical/workshop/provider/secret
+          # Exclude Go's testing package so helpers in secrettest remain
+          # usable from provider tests written with gocheck.
+          deny:
+            - pkg: testing
+              desc: >-
+                helpers in secrettest must remain usable from gocheck suites
+        provider_secret_tests:
+          list-mode: lax
+          files:
+            - "**/provider/secret/*_test.go"
+            - "**/provider/secret/**/*_test.go"
+          deny:
+            - pkg: github.com/canonical/workshop/internal
+              desc: >-
+                provider framework must not import Workshop internal packages
     staticcheck:
       dot-import-whitelist:
         - github.com/canonical/workshop/internal/overlord/handlersetup
