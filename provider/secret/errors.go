@@ -1,0 +1,40 @@
+// Copyright (c) 2026 Canonical Ltd
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License version 3 as
+// published by the Free Software Foundation.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+package secret
+
+// constError is a string-backed error suitable for constant declarations.
+type constError string
+
+const (
+	// ErrInvalidSelectorModel indicates that a struct cannot serve as a
+	// selector model. A model is a struct whose tagged fields are strings or
+	// maps of string to string, optionally wrapped in [SelectorValue], with
+	// each key named once and no embedded pointers to structs or unexported
+	// tagged fields.
+	ErrInvalidSelectorModel constError = "invalid selector model"
+
+	// ErrSelectorTypeMismatch indicates that a selector value does not have
+	// the type its destination field represents.
+	ErrSelectorTypeMismatch constError = "selector value has the wrong type"
+
+	// ErrUnsupportedSelectorValue indicates that a value is neither a string
+	// nor a map of string to string, so it cannot be held in a selector.
+	ErrUnsupportedSelectorValue constError = "unsupported selector value"
+)
+
+// Error returns the failure description.
+func (e constError) Error() string {
+	return string(e)
+}
