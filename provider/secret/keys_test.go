@@ -21,62 +21,18 @@ import (
 	"gopkg.in/check.v1"
 )
 
-// duplicateEmbeddedOne and duplicateEmbeddedTwo declare the same key.
-type duplicateEmbeddedOne struct {
-	Item string `key:"item"`
-}
-
-type duplicateEmbeddedTwo struct {
-	Item string `key:"item"`
-}
-
-// duplicateSelector has a duplicate key through composition.
-type duplicateSelector struct {
-	duplicateEmbeddedOne
-	duplicateEmbeddedTwo
-}
-
-// embeddedFields contains exported fields of an unexported embedded struct.
-type embeddedFields struct {
-	Item string `key:"item"`
-}
-
 // embeddedNonStructSelector embeds a type that is not a struct.
 type embeddedNonStructSelector struct {
 	KeyType
 	Collection string `key:"collection"`
 }
 
-// embeddedSelector composes a selector from embedded and direct fields.
-type embeddedSelector struct {
-	embeddedFields
-	Account string `key:"account"`
-}
-
 // keysSuite tests key-set derivation from selector models.
 type keysSuite struct{}
-
-// optionalSelector uses optional values for both supported key types.
-type optionalSelector struct {
-	Name       SelectorValue[string]            `key:"name"`
-	Parameters SelectorValue[map[string]string] `key:"parameters"`
-}
-
-// plainSelector uses plain fields for both supported key types.
-type plainSelector struct {
-	Collection string            `key:"collection"`
-	Attributes map[string]string `key:"attributes"`
-}
 
 // pointerEmbeddedSelector has an unsupported embedded pointer.
 type pointerEmbeddedSelector struct {
 	*embeddedFields
-}
-
-// skippedSelector has a field excluded from the selector by its tag.
-type skippedSelector struct {
-	Collection string `key:"collection"`
-	Skipped    int    `key:"-"`
 }
 
 // unexportedSelector has an unexported tagged field.
@@ -88,12 +44,6 @@ type unexportedSelector struct {
 // unsupportedSelector has an unsupported tagged field type.
 type unsupportedSelector struct {
 	Count int `key:"count"`
-}
-
-// untaggedSelector includes an ordinary untagged field.
-type untaggedSelector struct {
-	Name       string
-	Collection string `key:"collection"`
 }
 
 var _ = check.Suite(&keysSuite{})
