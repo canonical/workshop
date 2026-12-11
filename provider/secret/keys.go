@@ -94,7 +94,7 @@ func collectEmbeddedFields(
 //
 // Fields tagged "-" and untagged fields are skipped. An embedded struct
 // without a key tag has its fields gathered as if they were declared in the
-// enclosing struct. An embedded pointer is an error.
+// enclosing struct. An embedded pointer to a struct is an error.
 //
 // Errors name the field they concern, and each embedding level adds its own,
 // so the result reads as a path to the field. They do not wrap

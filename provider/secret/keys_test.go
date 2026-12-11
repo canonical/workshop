@@ -30,7 +30,7 @@ type embeddedNonStructSelector struct {
 // keysSuite tests key-set derivation from selector models.
 type keysSuite struct{}
 
-// pointerEmbeddedSelector has an unsupported embedded pointer.
+// pointerEmbeddedSelector has an unsupported embedded pointer to a struct.
 type pointerEmbeddedSelector struct {
 	*embeddedFields
 }
@@ -80,6 +80,16 @@ func (s *keysSuite) TestKeysOfIgnoresEmbeddedNonStruct(c *check.C) {
 	})
 }
 
+// TestKeysOfIgnoresEmbeddedPointerToNonStruct checks that an untagged
+// embedded pointer to a type that is not a struct contributes no keys.
+func (s *keysSuite) TestKeysOfIgnoresEmbeddedPointerToNonStruct(c *check.C) {
+	keys, err := KeysOf[embeddedTokenPointerSelector]()
+	c.Assert(err, check.IsNil)
+	c.Check(keys, check.DeepEquals, KeySet{
+		"collection": KeyTypeString,
+	})
+}
+
 // TestKeysOfIgnoresSkippedFields checks that a field tagged "-" contributes
 // no key, whatever its type.
 func (s *keysSuite) TestKeysOfIgnoresSkippedFields(c *check.C) {
@@ -118,8 +128,8 @@ func (s *keysSuite) TestKeysOfRejectsDuplicateKeys(c *check.C) {
 	assertErrorIs(c, err, ErrInvalidSelectorModel)
 }
 
-// TestKeysOfRejectsEmbeddedPointer checks that embedded pointers are not
-// supported selector models.
+// TestKeysOfRejectsEmbeddedPointer checks that a model embedding a pointer
+// to a struct is not a supported selector model.
 func (s *keysSuite) TestKeysOfRejectsEmbeddedPointer(c *check.C) {
 	_, err := KeysOf[pointerEmbeddedSelector]()
 	assertErrorIs(c, err, ErrInvalidSelectorModel)

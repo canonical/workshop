@@ -192,6 +192,20 @@ func (s *selectorSuite) TestUnpackLeavesSkippedFieldsAlone(c *check.C) {
 	c.Check(destination.Skipped, check.Equals, 7)
 }
 
+// TestUnpackPreservesEmbeddedPointerToNonStruct checks that unpacking leaves
+// an untagged embedded pointer to a type that is not a struct pointing where
+// it did.
+func (s *selectorSuite) TestUnpackPreservesEmbeddedPointerToNonStruct(
+	c *check.C,
+) {
+	selector := mustSelector(c, map[string]any{"collection": "default"})
+	preserved := token("preserved")
+	destination := embeddedTokenPointerSelector{token: &preserved}
+	err := selector.Unpack(&destination)
+	c.Assert(err, check.IsNil)
+	c.Check(destination.token, check.Equals, &preserved)
+}
+
 // TestUnpackPreservesUntaggedFields checks that unpacking leaves fields
 // without a key tag as they were.
 func (s *selectorSuite) TestUnpackPreservesUntaggedFields(c *check.C) {

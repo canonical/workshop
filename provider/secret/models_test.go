@@ -43,6 +43,13 @@ type embeddedSelector struct {
 	Account string `key:"account"`
 }
 
+// embeddedTokenPointerSelector embeds a pointer to a type that is not a
+// struct beside a tagged field.
+type embeddedTokenPointerSelector struct {
+	*token
+	Collection string `key:"collection"`
+}
+
 // optionalSelector uses optional values for both supported key types.
 type optionalSelector struct {
 	Name       SelectorValue[string]            `key:"name"`
@@ -60,6 +67,9 @@ type skippedSelector struct {
 	Collection string `key:"collection"`
 	Skipped    int    `key:"-"`
 }
+
+// token is a named type that is not a struct.
+type token string
 
 // untaggedSelector includes an ordinary untagged field.
 type untaggedSelector struct {

@@ -21,8 +21,8 @@ const (
 	// ErrInvalidSelectorModel indicates that a struct cannot serve as a
 	// selector model. A model is a struct whose tagged fields are strings or
 	// maps of string to string, optionally wrapped in [SelectorValue], with
-	// each key named once and no embedded pointers or unexported tagged
-	// fields.
+	// each key named once and no embedded pointers to structs or unexported
+	// tagged fields.
 	ErrInvalidSelectorModel constError = "invalid selector model"
 
 	// ErrSelectorTypeMismatch indicates that a selector value does not have
