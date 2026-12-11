@@ -34,21 +34,15 @@ Prerequisites
 
 Before starting, ensure you have these requirements satisfied:
 
-- A |ws_markup| installation that supports the :samp:`runtime` key.
+- |ws_markup| 0.9.10 or later.
+- LXD 6.10 or later running on the host.
 - A host with hardware virtualization available.
 - A workshop you have not launched yet.
   The runtime is fixed when a workshop is launched,
   so an already running container workshop cannot be converted.
 
-Check that |ws_markup| lists the runtimes it supports:
-
-.. code-block:: console
-
-   $ workshop init --help
-
-     ...
-     The supported runtimes are lxd-container (the default) and lxd-vm.
-     ...
+Virtual machine workshops support SDKs on LXD from the :samp:`6/stable` snap channel.
+No experimental opt-in or switch to a pre-release LXD channel is required.
 
 
 Create a virtual machine workshop
@@ -110,6 +104,9 @@ Confirm what you got:
      memory:    4GiB
      disk:      10GiB
      notes:     --
+     sdks:
+       system:
+         installed:  (2)
 
 
 The :samp:`runtime` line is the confirmation:
@@ -260,3 +257,8 @@ Reference:
 - :ref:`ref_workshop_start`
 - :ref:`ref_workshop_stop`
 - :ref:`ref_workshop_interfaces_in_vms`
+
+
+Tutorial:
+
+- :ref:`tut_install`
