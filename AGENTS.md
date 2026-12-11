@@ -17,6 +17,10 @@ Key directories: `cmd/` (CLI entry points), `client/` (Go client library), `inte
 
 See [`docs/coding-style-guide.md`](docs/coding-style-guide.md) for detailed standards.
 
+## Testing
+
+Before writing, changing, or reviewing tests, read [`docs/testing-guidance.md`](docs/testing-guidance.md) and follow it.
+
 ## Development Workflow
 
 See [`docs/contributing/development.rst`](docs/contributing/development.rst) for setup, testing, and workflow details.
