@@ -12,7 +12,7 @@ System components
 |ws_markup| is designed to run on Linux systems
 and is primarily distributed as a `snap <https://snapcraft.io/>`_.
 It relies on LXD as its containerization backend
-and ZFS for efficient storage management.
+and ZFS or btrfs for efficient storage management.
 Each workshop runs inside an LXD system container,
 a full operating system environment with its own init system,
 rather than an application container that packages a single service
@@ -30,7 +30,7 @@ the :ref:`LXD backend <exp_arch_lxd_backend>` for container management,
 the :ref:`state database <exp_arch_state_database>` for transactional jobs,
 the :ref:`interface system <exp_arch_interface_system>` for resource sharing,
 and :program:`systemd` integration for service lifecycle management.
-Storage is handled through the :ref:`ZFS storage component <exp_arch_zfs_storage>`
+Storage is handled through the :ref:`storage backend <exp_arch_storage>`
 with metadata persistence via the :ref:`state database <exp_arch_state_database>`.
 
 .. note::
@@ -242,18 +242,19 @@ used for temporary storage during workshop rebuild operations.
      They are referenced in CLI commands and API endpoints.
 
 
-.. _exp_arch_zfs_storage:
+.. _exp_arch_storage:
 
 Storage backends
 ~~~~~~~~~~~~~~~~
 
-|ws_markup| uses ZFS for storage on Linux,
-with automatic Btrfs fallback on Windows Subsystem for Linux (WSL).
+|ws_markup| uses ZFS for storage where it detects that ZFS is available,
+with automatic btrfs fallback otherwise,
+for example on Windows Subsystem for Linux (WSL).
 Storage is managed via LXD and requires a minimum pool size of 5 GiB.
 
 The storage backend manages container root filesystems, workshop-specific data volumes,
 cached base images, and snapshots for efficient workshop updates and rollbacks.
-This component provides copy-on-write storage utilization, LZ4 compression,
+This component provides copy-on-write storage utilization
 and quota management,
 and is utilized by the :ref:`LXD backend <exp_arch_lxd_backend>` for container operations.
 
@@ -366,7 +367,7 @@ The system components and their interactions:
           which orchestrates state management, interface resolution,
           and LXD backend operations.
           The systemd integration provides service lifecycle management,
-          while ZFS storage handles persistent data and snapshots.
+          while the storage backend handles persistent data and snapshots.
     :align: center
     :zoom:
 
@@ -406,8 +407,8 @@ The system components and their interactions:
                 connector[Connection manager]
             end
 
-            subgraph STORAGE_SUBSYSTEM ["ZFS storage"]
-                zfs_pool[(ZFS pool)]
+            subgraph STORAGE_SUBSYSTEM ["Storage backend"]
+                zfs_pool[(ZFS or btrfs pool)]
                 snapshot_mgr[Snapshot manager]
                 volume_mgr[Volume manager]
             end

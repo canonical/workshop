@@ -135,7 +135,7 @@ Concepts and architecture
       :ref:`Daemon <exp_arch_daemon>`
       :ref:`REST API <exp_arch_api>`
       :ref:`LXD backend <exp_arch_lxd_backend>`
-      :ref:`Storage backends <exp_arch_zfs_storage>`
+      :ref:`Storage backends <exp_arch_storage>`
       :ref:`State database <exp_arch_state_database>`
       :ref:`Images <exp_arch_images>`
       :ref:`Network <exp_arch_network>`

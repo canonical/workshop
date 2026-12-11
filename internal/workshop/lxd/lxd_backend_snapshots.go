@@ -729,7 +729,7 @@ func mergeDevices(source map[string]map[string]string, runtime workshop.Runtime,
 	}
 	source["root"] = root
 
-	if storagePoolDriver == "zfs" {
+	if poolDriver() == "zfs" {
 		root["initial.zfs.promote"] = "true"
 	}
 
@@ -861,7 +861,7 @@ func (s *Backend) copyInstance(src, dst lxd.InstanceServer, srcName, dstName str
 
 	req := *srcInst
 
-	if storagePoolDriver == "zfs" {
+	if poolDriver() == "zfs" {
 		req.Devices = maps.Clone(req.Devices)
 		root := maps.Clone(req.Devices["root"])
 		if req.Devices == nil || root == nil {

@@ -31,6 +31,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	lxd "github.com/canonical/lxd/client"
@@ -88,28 +90,49 @@ const (
 )
 
 var (
-	storagePoolDriver = "zfs"
+	// storageDrivers lists the supported pool drivers, most preferred first.
+	storageDrivers = []string{"zfs", "btrfs"}
+
+	storagePoolDriver atomic.Pointer[string]
+
+	// storagePoolLock serializes ensureStoragePool.
+	storagePoolLock sync.Mutex
 
 	workshopFormatsChecked = false
 )
 
-func init() {
-	if osutil.IsWSL() {
-		storagePoolDriver = "btrfs"
+// poolDriver returns the storage pool driver, or "" if unknown.
+func poolDriver() string {
+	if driver := storagePoolDriver.Load(); driver != nil {
+		return *driver
 	}
+	return ""
+}
 
-	// Order matters: capabilities (version and storage) must be validated
-	// before ensureBackendReady attempts to create the storage pool and
-	// network. Registering it as a check also lets the daemon recover after
-	// LXD is installed or refreshed, without a restart.
+// adoptPoolDriver records driver as the storage pool driver if supported.
+func adoptPoolDriver(driver string) error {
+	if !slices.Contains(storageDrivers, driver) {
+		return fmt.Errorf("cannot use storage pool %q: unsupported driver %q (expected one of %s)", storagePool, driver, strings.Join(storageDrivers, ", "))
+	}
+	if old := poolDriver(); old != "" && old != driver {
+		logger.Noticef("Storage pool %q changed driver from %q to %q", storagePool, old, driver)
+	}
+	storagePoolDriver.Store(&driver)
+	return nil
+}
+
+func init() {
+	// Order matters: checkServerCapabilities validates the LXD version before
+	// ensureBackendReady attempts to create the storage pool and network.
+	// Registering it as a check also lets the daemon recover after LXD is
+	// installed or refreshed, without a restart.
 	syscheck.RegisterCheck(checkServerCapabilities)
 	syscheck.RegisterCheck(ensureBackendReady)
 	syscheck.RegisterCheck(checkWorkshopFormats)
 	syscheck.RegisterCheck(checkStorageSpace)
 }
 
-type Backend struct {
-}
+type Backend struct{}
 
 var _ workshop.Backend = (*Backend)(nil)
 
@@ -180,19 +203,31 @@ func checkVersion(version string) error {
 	return nil
 }
 
-func checkStorageDriver(drivers []api.ServerStorageDriverInfo) error {
-	hasDriver := func(driver api.ServerStorageDriverInfo) bool {
-		return driver.Name == storagePoolDriver
+// preferredDriver returns the first supported storage driver in order of
+// preference (ZFS, then btrfs), or an error if none is supported.
+func preferredDriver(supported []api.ServerStorageDriverInfo) (string, error) {
+	for _, driver := range storageDrivers {
+		if slices.ContainsFunc(supported, func(d api.ServerStorageDriverInfo) bool {
+			return d.Name == driver
+		}) {
+			return driver, nil
+		}
 	}
-	if slices.ContainsFunc(drivers, hasDriver) {
-		return nil
-	}
+	return "", fmt.Errorf("suitable storage backend not found: none of %s is available", strings.Join(storageDrivers, ", "))
+}
 
-	// The LXD error message when creating a pool is:
-	//  Error: Error loading "zfs" module: Failed to run: modprobe -b zfs:
-	//  exit status 1 (modprobe: FATAL: Module zfs not found ...)
-	// We keep the first part for consistency, the rest doesn't add much.
-	return fmt.Errorf(`suitable storage backend not found: error loading %q module`, storagePoolDriver)
+// checkPoolStatus checks that LXD has fully created the storage pool.
+func checkPoolStatus(pool *api.StoragePool) error {
+	switch pool.Status {
+	case api.StoragePoolStatusCreated:
+		return nil
+	case api.StoragePoolStatusUnvailable:
+		// LXD still returns a pool it failed to initialize (e.g. its
+		// driver's kernel module is gone), and retries until it recovers.
+		return fmt.Errorf("%q storage pool unavailable: LXD cannot initialize it with the %q driver", storagePool, pool.Driver)
+	default:
+		return fmt.Errorf("%q storage pool unavailable: LXD reports its status as %q", storagePool, pool.Status)
+	}
 }
 
 // checkStorageSpace puts the daemon into degraded mode when the workshop
@@ -250,11 +285,7 @@ func checkServerCapabilities() error {
 		return err
 	}
 
-	if err := checkVersion(info.Environment.ServerVersion); err != nil {
-		return err
-	}
-
-	return checkStorageDriver(info.Environment.StorageSupportedDrivers)
+	return checkVersion(info.Environment.ServerVersion)
 }
 
 func checkWorkshopFormats() error {
@@ -302,24 +333,28 @@ func New() (*Backend, error) {
 	return &server, ensureBackendReady()
 }
 
-// ensureBackendReady creates the LXD storage pool and network the backend
-// relies on, it is idempotent.
-func ensureBackendReady() error {
-	// TODO: consider separating the storage pool or network for different users.
-	conn, err := lxd.ConnectLXDUnix("", nil)
-	if err != nil {
-		return ErrorLxdBackend(err)
-	}
-	defer conn.Disconnect()
+// ensureStoragePool creates the LXD storage pool if it doesn't exist, or
+// checks that the existing one is ready, and records its driver so pool
+// operations can reuse it.
+func ensureStoragePool(conn lxd.InstanceServer) error {
+	storagePoolLock.Lock()
+	defer storagePoolLock.Unlock()
 
-	// Create LXD storage pool if it doesn't exist.
-	pools, err := conn.GetStoragePools()
-	if err != nil {
-		return err
-	}
-	if idx := slices.IndexFunc(pools, func(p api.StoragePool) bool { return p.Name == storagePool }); idx < 0 {
+	existingPool, _, err := conn.GetStoragePool(storagePool)
+	if api.StatusErrorCheck(err, http.StatusNotFound) {
+		// Pick from the drivers LXD supports now, as they may have changed
+		// since the pool was last created.
+		info, _, err := conn.GetServer()
+		if err != nil {
+			return err
+		}
+		driver, err := preferredDriver(info.Environment.StorageSupportedDrivers)
+		if err != nil {
+			return err
+		}
+
 		config := map[string]string{}
-		if storagePoolDriver == "zfs" {
+		if driver == "zfs" {
 			// A refquota caps the "referenced" bytes of a ZFS dataset. For a
 			// container rootfs, this includes files that belong to the base
 			// image and SDK snapshots, but not files later deleted or
@@ -330,7 +365,7 @@ func ensureBackendReady() error {
 
 		req := api.StoragePoolsPost{
 			Name:   storagePool,
-			Driver: storagePoolDriver,
+			Driver: driver,
 			Config: config,
 		}
 		op, err := conn.CreateStoragePool(req)
@@ -338,6 +373,9 @@ func ensureBackendReady() error {
 			return err
 		}
 		if err := op.Wait(); err != nil {
+			return err
+		}
+		if err := adoptPoolDriver(driver); err != nil {
 			return err
 		}
 
@@ -370,8 +408,29 @@ func ensureBackendReady() error {
 
 			logger.Noticef("On ensureBackendReady: set storage pool to the minimal size: %dGiB", storagePoolMinimalGiB)
 		}
-	} else if pools[idx].Driver != storagePoolDriver {
-		return fmt.Errorf("storage pool %q already exists with a different driver: %q (expected %q)", storagePool, pools[idx].Driver, storagePoolDriver)
+	} else if err != nil {
+		return fmt.Errorf("%q storage pool unavailable: %w", storagePool, err)
+	} else if err := checkPoolStatus(existingPool); err != nil {
+		return err
+	} else if err := adoptPoolDriver(existingPool.Driver); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// ensureBackendReady creates the LXD storage pool and network the backend
+// relies on, it is idempotent.
+func ensureBackendReady() error {
+	// TODO: consider separating the storage pool or network for different users.
+	conn, err := lxd.ConnectLXDUnix("", nil)
+	if err != nil {
+		return ErrorLxdBackend(err)
+	}
+	defer conn.Disconnect()
+
+	if err := ensureStoragePool(conn); err != nil {
+		return err
 	}
 
 	network, etag, err := conn.GetNetwork(networkName)
@@ -1136,7 +1195,7 @@ func (s *Backend) execCommand(conn lxd.InstanceServer, ctx context.Context, name
 	}
 
 	opmeta := op.Get()
-	var env = map[string]string{}
+	env := map[string]string{}
 	for k, v := range opmeta.Metadata["environment"].(map[string]any) {
 		if value, ok := v.(string); ok {
 			env[k] = value
@@ -1160,7 +1219,7 @@ func (s *Backend) execCommand(conn lxd.InstanceServer, ctx context.Context, name
 			// unconditionally right after the operation has exited, so it will not be
 			// blocked if we are here
 			<-done
-			var status = int(op.Get().Metadata["return"].(float64))
+			status := int(op.Get().Metadata["return"].(float64))
 			if status != 0 {
 				return &workshop.ErrExec{Status: status}
 			}
