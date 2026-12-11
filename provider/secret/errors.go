@@ -29,6 +29,11 @@ const (
 	// the type its destination field represents.
 	ErrSelectorTypeMismatch constError = "selector value has the wrong type"
 
+	// errUnknownValidationStatus indicates that a validation result has a
+	// status that no constructor gives, so the framework cannot answer for
+	// it. The zero ValidationResult has such a status.
+	errUnknownValidationStatus constError = "unknown validation status"
+
 	// ErrUnsupportedSelectorValue indicates that a value is neither a string
 	// nor a map of string to string, so it cannot be held in a selector.
 	ErrUnsupportedSelectorValue constError = "unsupported selector value"
