@@ -29,6 +29,10 @@ const (
 	// the type its destination field represents.
 	ErrSelectorTypeMismatch constError = "selector value has the wrong type"
 
+	// errUnknownKeyType indicates that a key set holds a key type that has
+	// no representation in the provider interface.
+	errUnknownKeyType constError = "unknown key type"
+
 	// errUnknownValidationStatus indicates that a validation result has a
 	// status that no constructor gives, so the framework cannot answer for
 	// it. The zero ValidationResult has such a status.
