@@ -41,9 +41,6 @@ Before starting, ensure you have these requirements satisfied:
   The runtime is fixed when a workshop is launched,
   so an already running container workshop cannot be converted.
 
-Virtual machine workshops support SDKs on LXD from the :samp:`6/stable` snap channel.
-No experimental opt-in or switch to a pre-release LXD channel is required.
-
 
 Create a virtual machine workshop
 ---------------------------------
