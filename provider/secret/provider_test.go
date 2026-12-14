@@ -35,7 +35,7 @@ func (modelProvider) Close(context.Context) error {
 }
 
 // Keys derives the provider's keys from its selector model.
-func (modelProvider) Keys() (KeySet, error) {
+func (modelProvider) Keys(context.Context) (KeySet, error) {
 	return KeysOf[optionalSelector]()
 }
 
@@ -67,7 +67,7 @@ func (s *providerSuite) TestModelProviderKeysFromModel(c *check.C) {
 	provider, ok := value.(Provider)
 	c.Assert(ok, check.Equals, true)
 
-	keys, err := provider.Keys()
+	keys, err := provider.Keys(context.Background())
 	c.Assert(err, check.IsNil)
 	c.Check(keys, check.DeepEquals, KeySet{
 		"name":       KeyTypeString,

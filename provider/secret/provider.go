@@ -32,7 +32,7 @@ type Provider interface {
 	// Keys returns the selector keys the provider accepts and their types. An
 	// error answers failed with the error's text, which Workshop records, so
 	// it must not contain a secret.
-	Keys() (KeySet, error)
+	Keys(context.Context) (KeySet, error)
 
 	// Name returns the provider's name.
 	Name() string
