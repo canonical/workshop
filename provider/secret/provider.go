@@ -19,6 +19,9 @@ import (
 )
 
 // Provider is a secret provider, called by the framework.
+//
+// The framework may call a method while an earlier call it stopped waiting
+// for, because that call's context ended, is still running.
 type Provider interface {
 	// Close releases what the provider holds. It is called once, after the
 	// other calls have returned or the framework has stopped waiting for
