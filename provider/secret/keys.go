@@ -17,8 +17,11 @@ package secret
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
+
+	"github.com/canonical/workshop/provider/secret/wire"
 )
 
 // KeySet declares the names and value types accepted by a provider.
@@ -282,4 +285,38 @@ func (t KeyType) String() string {
 	}
 
 	return fmt.Sprintf("KeyType(%d)", int(t))
+}
+
+// wireKeySet translates a key set into its representation in the provider
+// interface. A nil key set gives an empty one.
+//
+// The following errors may be expected:
+//   - [errUnknownKeyType]: a key's type has no representation.
+func (keys KeySet) wireKeySet() (map[string]wire.KeyType, error) {
+	translated := make(map[string]wire.KeyType, len(keys))
+	for _, key := range slices.Sorted(maps.Keys(keys)) {
+		keyType, err := keys[key].wireKeyType()
+		if err != nil {
+			return nil, fmt.Errorf("key %q: %w", key, err)
+		}
+		translated[key] = keyType
+	}
+	return translated, nil
+}
+
+// wireKeyType translates the key type into its representation in the
+// provider interface.
+//
+// The following errors may be expected:
+//   - [errUnknownKeyType]: the key type has no representation.
+func (t KeyType) wireKeyType() (wire.KeyType, error) {
+	switch t {
+	case KeyTypeString:
+		return wire.KeyTypeString, nil
+
+	case KeyTypeMapStringString:
+		return wire.KeyTypeMapStringString, nil
+	}
+
+	return "", fmt.Errorf("%w: %d", errUnknownKeyType, int(t))
 }

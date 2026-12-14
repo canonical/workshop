@@ -19,6 +19,8 @@ import (
 	"testing"
 
 	"gopkg.in/check.v1"
+
+	"github.com/canonical/workshop/provider/secret/wire"
 )
 
 // embeddedNonStructSelector embeds a type that is not a struct.
@@ -173,4 +175,67 @@ func (s *keysSuite) TestKeyTypeString(c *check.C) {
 	c.Check(KeyTypeMapStringString.String(), check.Equals,
 		"map of string to string")
 	c.Check(KeyType(0).String(), check.Equals, "KeyType(0)")
+}
+
+// TestWireKeySetReturnsEmptyForNil checks that a nil key set translates to
+// an empty set of keys, not a missing one.
+func (s *keysSuite) TestWireKeySetReturnsEmptyForNil(c *check.C) {
+	var keys KeySet
+
+	translated, err := keys.wireKeySet()
+	c.Check(err, check.IsNil)
+	c.Check(translated, check.DeepEquals, map[string]wire.KeyType{})
+}
+
+// TestWireKeySetReturnsUnknownKeyType checks that a key set holding a key
+// type with no representation does not translate.
+func (s *keysSuite) TestWireKeySetReturnsUnknownKeyType(c *check.C) {
+	keys := KeySet{
+		"account": KeyTypeString,
+		"vault":   KeyTypeMapStringString + 1,
+	}
+
+	_, err := keys.wireKeySet()
+	c.Check(errors.Is(err, errUnknownKeyType), check.Equals, true)
+}
+
+// TestWireKeySetTranslatesEveryKey checks that each key keeps its name and
+// takes the representation of its type.
+func (s *keysSuite) TestWireKeySetTranslatesEveryKey(c *check.C) {
+	keys := KeySet{
+		"account":    KeyTypeString,
+		"parameters": KeyTypeMapStringString,
+	}
+
+	translated, err := keys.wireKeySet()
+	c.Check(err, check.IsNil)
+	c.Check(translated, check.DeepEquals, map[string]wire.KeyType{
+		"account":    wire.KeyTypeString,
+		"parameters": wire.KeyTypeMapStringString,
+	})
+}
+
+// TestWireKeyTypeMapStringString checks that the map key type translates to
+// its wire representation.
+func (s *keysSuite) TestWireKeyTypeMapStringString(c *check.C) {
+	keyType, err := KeyTypeMapStringString.wireKeyType()
+	c.Check(err, check.IsNil)
+	c.Check(keyType, check.Equals, wire.KeyTypeMapStringString)
+}
+
+// TestWireKeyTypeString checks that the string key type translates to its
+// wire representation.
+func (s *keysSuite) TestWireKeyTypeString(c *check.C) {
+	keyType, err := KeyTypeString.wireKeyType()
+	c.Check(err, check.IsNil)
+	c.Check(keyType, check.Equals, wire.KeyTypeString)
+}
+
+// TestWireKeyTypeZero checks that the zero key type, which is not a key type,
+// does not translate.
+func (s *keysSuite) TestWireKeyTypeZero(c *check.C) {
+	var keyType KeyType
+
+	_, err := keyType.wireKeyType()
+	c.Check(errors.Is(err, errUnknownKeyType), check.Equals, true)
 }
