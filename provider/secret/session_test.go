@@ -34,6 +34,57 @@ type sessionSuite struct{}
 
 var _ = check.Suite(&sessionSuite{})
 
+// TestCloseClosesProviderDuringOutstandingCall checks that Close closes the
+// provider while a call the session stopped waiting for has not returned.
+func TestCloseClosesProviderDuringOutstandingCall(t *testing.T) {
+	test := func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(
+			t.Context(),
+			time.Millisecond,
+		)
+		defer cancel()
+		closed := make(chan struct{})
+
+		provider := &stubProvider{
+			close: func(context.Context) error {
+				close(closed)
+				return nil
+			},
+			// Validate ignores its deadline, as a stuck provider would, and
+			// returns only when the test has ended.
+			validate: func(
+				context.Context,
+				ValidateRequest,
+			) (ValidationResult, error) {
+				<-t.Context().Done()
+				return ValidSelector(), nil
+			},
+		}
+
+		session := NewSession(provider)
+
+		_, err := session.Validate(ctx, validateRequest(t))
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf(
+				"Validate() error = %v, want %v",
+				err,
+				context.DeadlineExceeded,
+			)
+		}
+
+		err = session.Close(t.Context())
+		if err != nil {
+			t.Errorf("Close() error = %v, want nil", err)
+		}
+		select {
+		case <-closed:
+		default:
+			t.Error("provider not closed while a call was outstanding")
+		}
+	}
+	synctest.Test(t, test)
+}
+
 // TestCloseReturnsTimedOutForStuckProviderClose checks that Close stops
 // waiting for a provider's Close that does not return, and reports it.
 func TestCloseReturnsTimedOutForStuckProviderClose(t *testing.T) {

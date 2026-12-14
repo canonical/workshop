@@ -19,6 +19,12 @@ import (
 	"log/slog"
 )
 
+// fatalReporter stops a test with a message. Both *check.C and *testing.T
+// satisfy it, so fixtures can serve gocheck suites and synctest tests.
+type fatalReporter interface {
+	Fatalf(format string, args ...any)
+}
+
 // stubProvider is a provider whose methods call the functions the test sets.
 // A method whose function is not set does the least it can: Close and
 // Validate succeed, Keys returns no keys and Name returns "stub".
