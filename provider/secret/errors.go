@@ -42,7 +42,8 @@ const (
 
 	// ErrProviderPanicked indicates that a call into the provider panicked.
 	// An error from the panicking call wraps it and includes the panic's
-	// value.
+	// value. Once a call has returned it, the provider's state cannot be
+	// trusted: close the session and make no further calls.
 	ErrProviderPanicked constError = "provider panicked"
 
 	// ErrSelectorTypeMismatch indicates that a selector value does not have
