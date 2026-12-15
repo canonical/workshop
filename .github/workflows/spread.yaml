@@ -208,11 +208,6 @@ jobs:
       - name: Set LXD storage size
         run: |
           lxc profile device set default root size=64GiB
-      - name: Install zip
-        # Needed to workaround https://github.com/actions/upload-artifact/issues/546.
-        run: |
-          sudo apt-get --fix-missing update
-          sudo apt-get install -y zip
       - name: Run spread
         env:
           SUITE_PATHS: ${{ matrix.suite.paths }} ${{ case(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch', matrix.suite.paths-slow, matrix.suite.paths-fast) }}
