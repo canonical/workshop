@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/adrg/xdg v0.5.3
-	github.com/canonical/gencodo v0.3.0
+	github.com/canonical/gencodo v0.4.0
 	github.com/canonical/lxd v0.0.0-20261119082929-7a617ceaca70
 	github.com/canonical/x-go v0.0.0-20230522092633-7947a7587f5b
 	github.com/coreos/go-systemd v0.0.0-20191104093116-d3cd4ed1dbcf
@@ -19,15 +19,15 @@ require (
 	github.com/mdlayher/vsock v1.4.0
 	github.com/pkg/sftp v1.13.13
 	github.com/pkg/term v1.1.0
-	github.com/spf13/afero v1.16.0
+	github.com/spf13/afero v1.16.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	go.uber.org/mock v0.6.0
-	golang.org/x/crypto v0.59.0
-	golang.org/x/net v0.63.0
-	golang.org/x/sys v0.50.0
-	golang.org/x/term v0.48.0
-	golang.org/x/text v0.44.0
+	golang.org/x/crypto v0.61.0
+	golang.org/x/net v0.64.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
+	golang.org/x/text v0.45.0
 	gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c
 	gopkg.in/httprequest.v1 v1.2.1
 	gopkg.in/tomb.v2 v2.0.0-20161208151619-d5d1b5820637
