@@ -110,15 +110,24 @@ func setupMounts(conn lxd.InstanceServer, lfs *lazyFs, user *user.User, pid, w s
 		return nil, err
 	}
 
-	rev.Add(func() {
-		if reverr := reloadMounts(conn, pid, w); reverr != nil {
-			logger.Noticef("On setupMounts: cannot undo unmount in workshop %q: %v", w, reverr)
-		}
-	})
+	stopped, err := workshopStopped(conn, pid, w)
+	if err != nil {
+		return nil, err
+	}
 
-	for _, where := range removed {
-		if err := unmount(conn, pid, w, where); err != nil {
-			logger.Noticef("On setupMounts: cannot unmount in workshop %q: %v", w, err)
+	// A stopped container has no live mounts to update. Its fstab still
+	// needs to be updated for the next start.
+	if !stopped {
+		rev.Add(func() {
+			if reverr := reloadMounts(conn, pid, w); reverr != nil {
+				logger.Noticef("On setupMounts: cannot undo unmount in workshop %q: %v", w, reverr)
+			}
+		})
+
+		for _, where := range removed {
+			if err := unmount(conn, pid, w, where); err != nil {
+				logger.Noticef("On setupMounts: cannot unmount in workshop %q: %v", w, err)
+			}
 		}
 	}
 
@@ -127,9 +136,11 @@ func setupMounts(conn lxd.InstanceServer, lfs *lazyFs, user *user.User, pid, w s
 	}
 
 	rev.Add(func() {
-		for _, where := range added {
-			if reverr := unmount(conn, pid, w, where); reverr != nil {
-				logger.Noticef("On setupMounts: cannot undo mount in workshop %q: %v", w, reverr)
+		if !stopped {
+			for _, where := range added {
+				if reverr := unmount(conn, pid, w, where); reverr != nil {
+					logger.Noticef("On setupMounts: cannot undo mount in workshop %q: %v", w, reverr)
+				}
 			}
 		}
 		if reverr := writeMountProfile(fs, bytes.NewBuffer(content)); reverr != nil {
@@ -137,8 +148,10 @@ func setupMounts(conn lxd.InstanceServer, lfs *lazyFs, user *user.User, pid, w s
 		}
 	})
 
-	if err := reloadMounts(conn, pid, w); err != nil {
-		return nil, err
+	if !stopped {
+		if err := reloadMounts(conn, pid, w); err != nil {
+			return nil, err
+		}
 	}
 
 	clone := rev.Clone()
@@ -175,20 +188,37 @@ func removeMounts(conn lxd.InstanceServer, lfs *lazyFs, pid, w string, prev map[
 		return err
 	}
 
+	stopped, err := workshopStopped(conn, pid, w)
+	if err != nil {
+		return err
+	}
+
 	var errs []error
-	for _, where := range removed {
-		if err := unmount(conn, pid, w, where); err != nil {
-			errs = append(errs, err)
+	if !stopped {
+		for _, where := range removed {
+			if err := unmount(conn, pid, w, where); err != nil {
+				errs = append(errs, err)
+			}
 		}
 	}
 
 	if err := writeMountProfile(fs, mounts); err != nil {
 		errs = append(errs, err)
-	} else if err := reloadMounts(conn, pid, w); err != nil {
-		errs = append(errs, err)
+	} else if !stopped {
+		if err := reloadMounts(conn, pid, w); err != nil {
+			errs = append(errs, err)
+		}
 	}
 
 	return cmp.Or(errs...)
+}
+
+func workshopStopped(conn lxd.InstanceServer, pid, w string) (bool, error) {
+	inst, _, err := conn.GetInstance(lxdbackend.InstanceName(w, pid))
+	if err != nil {
+		return false, err
+	}
+	return inst.StatusCode == api.Stopped, nil
 }
 
 func changesWorkshopWorkshop(mounts, other map[string]workshop.Mount) bool {
