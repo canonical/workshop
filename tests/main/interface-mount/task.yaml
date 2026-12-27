@@ -74,7 +74,14 @@ execute: |
   validate_host_mounts
 
   echo "Check remove will clean up mount interface locations overridden with XDG_DATA_HOME"
+  if [ "$RUNTIME" = lxd-container ]; then
+    echo "Check a stopped container with internal bind mounts can be removed"
+    workshop_exec exec -- mountpoint -q /mnt/ro-plug
+    workshop_exec stop
+    workshop_exec list | MATCH "^ws-mount[[:space:]]+Stopped[[:space:]]+-$"
+  fi
   workshop_exec remove
+  workshop_exec list | MATCH "^ws-mount[[:space:]]+Off[[:space:]]+-$"
   test ! -d "$source_one"
   test ! -d "$source_two"
   sudo -u ubuntu XDG_RUNTIME_DIR=/run/user/1000 systemctl --user unset-environment XDG_DATA_HOME
