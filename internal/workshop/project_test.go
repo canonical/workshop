@@ -355,3 +355,34 @@ func (p *projectSuite) TestTrackRecoversProjectIds(c *check.C) {
 	c.Check(tracker.Projects, check.DeepEquals, []workshop.Project{*project})
 	c.Assert(workshop.LockPath(d), testutil.FileEquals, project.ProjectId)
 }
+
+func (p *projectSuite) TestPathWithPatternCharacters(c *check.C) {
+	for _, name := range []string{"demo [v2]", "demo [", "what?", "star*", `back\slash`} {
+		d := filepath.Join(c.MkDir(), name)
+		w := filepath.Join(d, workshop.Directory)
+		c.Assert(os.MkdirAll(w, os.ModePerm), check.IsNil)
+		c.Assert(createWorkshop(w, "ws"), check.IsNil)
+
+		project := &workshop.Project{Path: d, ProjectId: "42424242"}
+		fls, err := project.ReadWorkshops()
+		c.Assert(err, check.IsNil, check.Commentf("%q", name))
+		c.Check(fls, check.DeepEquals, map[string]string{"ws": filepath.Join(w, "ws.yaml")}, check.Commentf("%q", name))
+	}
+}
+
+func (p *projectSuite) TestPathPatternDoesNotMatchSiblings(c *check.C) {
+	root := c.MkDir()
+	sibling := filepath.Join(root, "starfish", workshop.Directory)
+	c.Assert(os.MkdirAll(sibling, os.ModePerm), check.IsNil)
+	c.Assert(createWorkshop(sibling, "other"), check.IsNil)
+
+	d := filepath.Join(root, "star*")
+	w := filepath.Join(d, workshop.Directory)
+	c.Assert(os.MkdirAll(w, os.ModePerm), check.IsNil)
+	c.Assert(createWorkshop(w, "ws"), check.IsNil)
+
+	project := &workshop.Project{Path: d, ProjectId: "42424242"}
+	fls, err := project.ReadWorkshops()
+	c.Assert(err, check.IsNil)
+	c.Check(fls, check.DeepEquals, map[string]string{"ws": filepath.Join(w, "ws.yaml")})
+}

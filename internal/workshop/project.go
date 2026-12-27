@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/canonical/workshop/internal/logger"
 	"github.com/canonical/workshop/internal/osutil"
@@ -105,7 +106,7 @@ func (w *Project) ReadWorkshops() (map[string]string, error) {
 	// *.yaml is the only supported extension for workshop files as the only
 	// recommended "official" extension: https://yaml.org/faq.html. Also, having a
 	// single way of naming workshop files avoids unnecessary inconsistencies.
-	files, err := filepath.Glob(filepath.Join(w.Path, Directory, "*.yaml"))
+	files, err := workshopFiles(w.Path)
 	if err != nil {
 		return nil, err
 	}
@@ -124,6 +125,27 @@ func (w *Project) ReadWorkshops() (map[string]string, error) {
 		workshops[name] = f
 	}
 	return workshops, nil
+}
+
+// workshopFiles lists the *.yaml entries in a project's workshop directory.
+// Unlike filepath.Glob, it never treats characters in projectDir as a pattern.
+func workshopFiles(projectDir string) ([]string, error) {
+	dir := filepath.Join(projectDir, Directory)
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var files []string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".yaml") {
+			files = append(files, filepath.Join(dir, entry.Name()))
+		}
+	}
+	return files, nil
 }
 
 // Detects a single workshop file path if it exists and is unique.
@@ -147,12 +169,11 @@ func (w *Project) maybeSingleWorkshop() (string, error) {
 		return "", nil
 	}
 
-	files, err := filepath.Glob(filepath.Join(w.Path, Directory, "*.yaml"))
+	files, err := workshopFiles(w.Path)
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return "", err
-		}
-	} else if len(files) > 0 {
+		return "", err
+	}
+	if len(files) > 0 {
 		return "", fmt.Errorf("multiple workshops found, but %q not in %q subdirectory", path, Directory)
 	}
 
@@ -311,11 +332,9 @@ func (t *ProjectTracker) createProject(path string) (*Project, TrackResult, erro
 
 // A directory is a project if it has at least one workshop definition.
 func isProject(dir string) bool {
-	files, err := filepath.Glob(filepath.Join(dir, Directory, "*.yaml"))
+	files, err := workshopFiles(dir)
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			logger.Noticef("On IsProject: %v", err)
-		}
+		logger.Noticef("On IsProject: %v", err)
 		files = nil
 	}
 
