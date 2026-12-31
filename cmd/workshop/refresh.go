@@ -230,7 +230,7 @@ To view details: "workshop tasks %s"`[1:],
 		)
 	default:
 		// The request failed before any change ran; surface the cause.
-		return fmt.Errorf("cannot refresh %s: %w", strutil.Quoted(av), err)
+		return err
 	}
 
 	return nil
