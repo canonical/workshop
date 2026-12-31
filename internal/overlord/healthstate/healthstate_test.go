@@ -627,6 +627,8 @@ func (s *healthSuite) TestExecCheckHealthSetHealthWaiting(c *check.C) {
 	ensureTaskHealthIsSet(t1, &resultOkay, c)
 }
 
+// TestExecCheckHealthSetHealthExceededAttempts checks that exhausting the
+// retries reports the SDK's waiting message and resets the retry counter.
 func (s *healthSuite) TestExecCheckHealthSetHealthExceededAttempts(c *check.C) {
 	s.state.Lock()
 	defer s.state.Unlock()
@@ -660,7 +662,7 @@ func (s *healthSuite) TestExecCheckHealthSetHealthExceededAttempts(c *check.C) {
 				hookContext, err = s.hookMgr.Context(args.Environment["WORKSHOP_COOKIE"])
 				c.Assert(err, check.IsNil)
 				hookContext.Lock()
-				// emulate workshopctl set-health --code=<code> error <message>
+				// Emulate workshopctl set-health --code=<code> waiting <message>.
 				hookContext.Set("health", resultWait)
 				hookContext.Unlock()
 				return nil
@@ -680,8 +682,8 @@ func (s *healthSuite) TestExecCheckHealthSetHealthExceededAttempts(c *check.C) {
 	s.state.Lock()
 
 	c.Assert(t1.Status(), check.Equals, state.ErrorStatus)
-	c.Assert(t1.Log()[0], check.Matches, `.*SDK \"one\" is not healthy after multiple checks`)
 	c.Assert(t1.Log(), check.HasLen, 1)
+	c.Check(t1.Log()[0], check.Matches, `\S+ ERROR SDK "one" is not healthy after multiple checks: not ready yet`)
 
 	s.state.Unlock()
 	hookContext.Lock()
