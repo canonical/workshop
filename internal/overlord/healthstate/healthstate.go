@@ -398,7 +398,7 @@ func (h *healthHandler) Done() (err error) {
 		h.context.Lock()
 		h.context.Set("retry-counter", 0)
 		h.context.Unlock()
-		return fmt.Errorf("SDK %q is not healthy after multiple checks", h.context.Sdk())
+		return fmt.Errorf("SDK %q is not healthy after multiple checks: %s", h.context.Sdk(), health.Message)
 	}
 
 	if health.CheckResult == CheckWaiting {
