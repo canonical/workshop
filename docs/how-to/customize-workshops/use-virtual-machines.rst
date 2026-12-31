@@ -170,7 +170,7 @@ and refreshing it fails:
 
    $ workshop refresh <NAME>
 
-     error: cannot refresh "<NAME>": cannot refresh "<NAME>": runtime changed from "lxd-vm" to "lxd-container"
+     error: cannot refresh "<NAME>": runtime changed from "lxd-vm" to "lxd-container"
 
 
 Remove the workshop and launch it again to change the runtime.

@@ -106,7 +106,7 @@ var mockChangeWithError = `{"type": "sync", "result":{
 }}`
 
 var mockSyncError = `{"type":"error","status-code":400,"status":"Bad Request","result":{
-    "message":"\"dev\" workshop file must be named \"dev.yaml\" (now: \"workshop.yaml\")"
+    "message":"cannot refresh \"workshop\": \"dev\" workshop file must be named \"dev.yaml\" (now: \"workshop.yaml\")"
 }}`
 
 func (m *workshopRefresh) SetUpTest(c *check.C) {
@@ -465,6 +465,8 @@ func (m *workshopRefresh) TestRefreshWaitOnErrorContinuedSuccessfully(c *check.C
 	c.Check(n, check.Equals, 3)
 }
 
+// TestRefreshHandlesSyncError checks that the error names only the
+// workshop that failed, even when several workshops were requested.
 func (m *workshopRefresh) TestRefreshHandlesSyncError(c *check.C) {
 	cmd := &CmdRefresh{root: &CmdRoot{}}
 
@@ -487,7 +489,7 @@ func (m *workshopRefresh) TestRefreshHandlesSyncError(c *check.C) {
 		}
 	})
 
-	err := cmd.Run(nil, []string{"workshop"})
+	err := cmd.Run(nil, []string{"other", "workshop"})
 	c.Assert(err, check.ErrorMatches, `cannot refresh "workshop": "dev" workshop file must be named "dev.yaml" \(now: "workshop.yaml"\)`)
 	c.Check(n, check.Equals, 2)
 }
